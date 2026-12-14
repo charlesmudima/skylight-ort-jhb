@@ -13,7 +13,7 @@ import type {
 } from "./camera.js";
 import type { FovPoint } from "./aim.js";
 import { TONGVEO_PROFILE, type CameraProfile } from "./camera-profile.js";
-import { SFO_AIRPORT, type Airport } from "./airport.js";
+import { FAOR_AIRPORT, type Airport } from "./airport.js";
 import { CONSTELLATIONS } from "./stars.js";
 
 export type Theme = "ambient" | "telemetry" | "focus";
@@ -346,8 +346,9 @@ export interface TrackerConfig {
   /** Idle "ready position" when auto mode has no target. */
   home: {
     enabled: boolean;
-    /** "sfo" = aim along the bearing site->SFO; "fixed" = use azDeg. */
-    mode: "sfo" | "fixed";
+    /** "airport" = aim along the bearing from the site to the home airport;
+     *  "fixed" = use azDeg. A saved "sfo" (the old name) loads as "airport". */
+    mode: "airport" | "fixed";
     azDeg: number;
     elDeg: number;
     /** Go home after this long without a target, s. */
@@ -487,12 +488,14 @@ export interface Config {
 }
 
 export const DEFAULT_CONFIG: Config = {
-  // Default center: San Francisco International (SFO). Set this to your own
+  // Default center: O.R. Tambo International (FAOR). Set this to your own
   // location — ideally where you'll be looking up at the ceiling.
-  centerLat: 37.6213,
-  centerLon: -122.379,
-  locationName: "San Francisco International",
-  radiusMiles: 3,
+  centerLat: FAOR_AIRPORT.lat,
+  centerLon: FAOR_AIRPORT.lon,
+  locationName: "O.R. Tambo International",
+  // Wide because the free feeds hear little below a few thousand feet around
+  // Johannesburg: at a few miles the sky is almost always empty.
+  radiusMiles: 30,
   locationProfiles: [],
 
   radioUrl: "http://localhost:8080/data/aircraft.json",
@@ -552,13 +555,13 @@ export const DEFAULT_CONFIG: Config = {
   locationDisplay: "name",
   speedUnit: "kt",
   altitudeUnit: "ft",
-  distanceUnit: "mi",
+  distanceUnit: "km",
 
   rangeRings: true,
   compass: true,
   highlightEmergency: true,
   showAirport: true,
-  airport: SFO_AIRPORT,
+  airport: FAOR_AIRPORT,
   showHud: false,
 
   planetariumMode: false,
@@ -584,7 +587,8 @@ export const DEFAULT_CONFIG: Config = {
     rtspUrl: "rtsp://{ip}:554/live/av0",
     rtspSubUrl: "rtsp://{ip}:554/live/av1",
     // Default site = the display center; replace with the camera's real spot.
-    site: { lat: 37.6213, lon: -122.379, altM: 0 },
+    // altM is metres above sea level: 1694 m is the field at FAOR.
+    site: { lat: FAOR_AIRPORT.lat, lon: FAOR_AIRPORT.lon, altM: 1694 },
     limits: {
       panMinDeg: -175,
       panMaxDeg: 175,
@@ -695,7 +699,7 @@ export const DEFAULT_CONFIG: Config = {
     },
     home: {
       enabled: true,
-      mode: "sfo",
+      mode: "airport",
       azDeg: 120,
       elDeg: 15,
       afterSec: 10,
@@ -754,6 +758,8 @@ export function mergeTrackerConfig(
   base: TrackerConfig,
   patch: TrackerConfigPatch,
 ): TrackerConfig {
+  const home = { ...base.home, ...(patch.home ?? {}) };
+  if ((home.mode as string) === "sfo") home.mode = "airport";
   return {
     ...base,
     ...patch,
@@ -781,6 +787,6 @@ export function mergeTrackerConfig(
     vision: withoutKeys({ ...base.vision, ...(patch.vision ?? {}) }, RETIRED_TRACKER_KEYS.vision),
     leveling: { ...base.leveling, ...(patch.leveling ?? {}) },
     liveStab: mergeLiveStab(base.liveStab, patch.liveStab),
-    home: { ...base.home, ...(patch.home ?? {}) },
+    home,
   } as TrackerConfig;
 }

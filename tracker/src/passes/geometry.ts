@@ -3,8 +3,7 @@
 // aircraft turned during the pass. Pure; shared by summary.ts on the Pi and by
 // passes/tools/geometry-backfill.ts for passes recorded before 1.2.
 
-/** The archive's home airport: a pass whose origin is this is a departure. */
-export const HOME_AIRPORT = { iata: "SFO", icao: "KSFO" } as const;
+import { DEFAULT_CONFIG, type Airport } from "@shared/index.js";
 
 /** Above this max elevation the azimuth at CA is ill-defined (zenith). */
 export const OVERHEAD_EL_DEG = 80;
@@ -44,6 +43,9 @@ export interface GeoSample {
 
 export interface GeoContext {
   origin?: string | null;
+  /** The home airport: a pass whose origin is this is a departure. `name` is
+   *  its IATA code where it has one. Defaults to the configured default. */
+  home?: Pick<Airport, "icao" | "name">;
   /** ADS-B figures at CA when known; else climb is derived from pEl/slant. */
   altFtAtCa?: number | null;
   baroRateFpm?: number | null;
@@ -54,7 +56,7 @@ export interface PassGeometry {
   aspectDeg: number | null;
   turnDeg: number | null;
   turnDir: "left" | "right" | null;
-  /** Climbing out: origin is HOME_AIRPORT, or climbing low (stale route data fallback). */
+  /** Climbing out: origin is the home airport, or climbing low (stale route data fallback). */
   departure: boolean;
 }
 
@@ -70,9 +72,12 @@ export function foldAspect(trackDeg: number, azDeg: number): number {
   return d > 90 ? 180 - d : d;
 }
 
-export function isHomeOrigin(origin: string | null | undefined): boolean {
+export function isHomeOrigin(
+  origin: string | null | undefined,
+  home: Pick<Airport, "icao" | "name"> = DEFAULT_CONFIG.airport,
+): boolean {
   const o = origin?.trim().toUpperCase();
-  return o === HOME_AIRPORT.iata || o === HOME_AIRPORT.icao;
+  return o === home.name.toUpperCase() || o === home.icao.toUpperCase();
 }
 
 /**
@@ -101,7 +106,7 @@ export function geometricClimb(samples: GeoSample[]): { fpm: number; altFt: numb
 
 /** Origin is the home airport, or the aircraft is climbing out low (see DEPARTURE_MIN_CLIMB_FPM). */
 export function isDeparture(ctx: GeoContext, samples: GeoSample[] = []): boolean {
-  if (isHomeOrigin(ctx.origin)) return true;
+  if (isHomeOrigin(ctx.origin, ctx.home)) return true;
   let fpm = isNum(ctx.baroRateFpm) ? ctx.baroRateFpm : null;
   let alt = isNum(ctx.altFtAtCa) ? ctx.altFtAtCa : null;
   if (fpm === null || alt === null) {

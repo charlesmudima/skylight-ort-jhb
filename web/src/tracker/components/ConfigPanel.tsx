@@ -4,6 +4,7 @@
 import { useState } from "react";
 import type { TrackerConfig } from "@shared/index.js";
 import type { TrackerConnection } from "../connection.js";
+import { useStream } from "../../lib/useStream.js";
 
 function Num({
   label, value, step = 1, onCommit,
@@ -43,6 +44,7 @@ export function ConfigPanel({
   conn: TrackerConnection;
 }) {
   const [ipDraft, setIpDraft] = useState<string | null>(null);
+  const airport = useStream("display").state.config?.airport;
   return (
     <div className="cfg">
       <div className="cfg-group">
@@ -149,10 +151,10 @@ export function ConfigPanel({
             onChange={(e) => conn.send({ type: "patchTracker", patch: { home: { enabled: e.target.checked } } })} />
         </label>
         <div className="segmented">
-          {(["sfo", "fixed"] as const).map((m) => (
+          {(["airport", "fixed"] as const).map((m) => (
             <button key={m} className={`segment ${config.home.mode === m ? "active" : ""}`}
               onClick={() => conn.send({ type: "patchTracker", patch: { home: { mode: m } } })}>
-              {m === "sfo" ? "toward SFO" : "fixed az"}
+              {m === "airport" ? `toward ${airport?.name ?? "airport"}` : "fixed az"}
             </button>
           ))}
         </div>

@@ -25,6 +25,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { SFO_AIRPORT } from "../../shared/src/airport.ts";
 import { passGeometry, type GeoSample, type PassGeometry } from "../../tracker/src/passes/geometry.ts";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -154,6 +155,7 @@ async function main() {
       const series = await getJson<Series>(`/media/${row.id}/series.json`);
       const { samples, source } = samplesFor(series, tracks[row.id] ?? []);
       const geo: PassGeometry = passGeometry(samples, {
+        home: SFO_AIRPORT, // the archive this backfills was recorded at SFO
         origin: meta.aircraft?.origin,
         altFtAtCa: meta.pass?.altFtAtCa,
         baroRateFpm: meta.pass?.baroRateFpm,

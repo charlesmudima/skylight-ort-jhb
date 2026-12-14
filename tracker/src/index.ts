@@ -121,6 +121,7 @@ async function main(): Promise<void> {
     getState: (): TrackerState | null => loop.getState(),
     find: (hex) => upstream.find(hex),
     config: () => upstream.getConfig().tracker,
+    airport: () => upstream.getConfig().airport,
     build: () => build,
     codec: () => mse.init()?.codec ?? null,
     uploader,

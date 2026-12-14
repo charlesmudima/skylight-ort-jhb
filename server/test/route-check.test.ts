@@ -94,7 +94,7 @@ describe("Poller: rejected routes stay rejected", () => {
     const enricher = { enrichSync: () => ({ route: { airline: "United Airlines", ...r } }) } as unknown as RouteEnricher;
     const p = new Poller({
       source: "api", pollMs: 1000, supplementApi: false, apiPollMs: 4000,
-      getConfig: () => DEFAULT_CONFIG, enricher, onSnapshot: () => {}, onStatus: () => {},
+      getConfig: () => ({ ...DEFAULT_CONFIG, airport: SFO_AIRPORT }), enricher, onSnapshot: () => {}, onStatus: () => {},
     });
     return (ac: Aircraft, now: number) => {
       (p as any).enrich(ac, now);

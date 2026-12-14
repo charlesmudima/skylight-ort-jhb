@@ -108,6 +108,9 @@ export interface SkyAngles {
 export interface GroundSample {
   m: Meters;
   altFt: number;
+  /** Height above the home airport, ft, which sky mode looks up at. Absent
+   *  for points that are already heights (the runways). */
+  heightFt?: number;
 }
 
 /** Horizon radius in meters (maps to the edge of the circular sky field). */
@@ -170,7 +173,7 @@ export function projectAircraft(
   fallbackAz?: number,
 ): Point {
   if (mode === "map") return project(sample.m, o);
-  const sky = groundToSkyAngles(sample.m, sample.altFt, fallbackAz);
+  const sky = groundToSkyAngles(sample.m, sample.heightFt ?? sample.altFt, fallbackAz);
   return project(skyAnglesToMeters(sky, horizonRadius), o);
 }
 

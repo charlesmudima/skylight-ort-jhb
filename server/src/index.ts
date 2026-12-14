@@ -17,7 +17,7 @@ import { TleStore } from "./tle.js";
 import { SatCatStore } from "./satcat.js";
 import { resolveLocation } from "./geocode.js";
 import { buildHostMatcher, originHostname } from "./allowed-hosts.js";
-import { SfoGroundPoller } from "./sfo-ground.js";
+import { GroundPoller } from "./ground.js";
 import { lookupAirport, lookupCity } from "./airports.js";
 import { lookupAirlineByCallsign } from "./airlines.js";
 
@@ -27,7 +27,7 @@ const WEB_DIST = resolve(__dirname, "../../web/dist");
 
 const PORT = Number(process.env.PORT ?? 3000);
 const HOST = process.env.HOST ?? "0.0.0.0";
-const SOURCE = (process.env.DATA_SOURCE as DataSource) ?? "radio";
+const SOURCE = (process.env.DATA_SOURCE as DataSource) ?? "api";
 const RADIO_URL =
   process.env.AIRCRAFT_JSON_URL ?? "http://localhost:8080/data/aircraft.json";
 const API_URL = process.env.API_URL ?? DEFAULT_CONFIG.apiUrl;
@@ -113,7 +113,7 @@ async function main(): Promise<void> {
     store,
     getSnapshot: () => poller.getSnapshot(),
     getStatus: () => poller.getStatus(),
-    getSfoGround: () => sfoGround.getSnapshot(),
+    getGround: () => ground.getSnapshot(),
     isOriginAllowed: (origin) => {
       // No Origin header: not a browser (curl/scripts). Allow — the WS
       // hijack risk is browser-only.
@@ -138,12 +138,13 @@ async function main(): Promise<void> {
     onStatus: (status) => hub.broadcastStatus(status),
   });
 
-  // SFO surface traffic (via the configured aggregator) — the "who's next"
-  // panel on the TV and Twitch stream. Local receiver can't hear ground
-  // targets at 13 mi.
-  const sfoGround = new SfoGroundPoller(
-    (at, aircraft) => hub.broadcastSfoGround(at, aircraft),
+  // Home airport surface traffic (via the configured aggregator) — the "who's
+  // next" panel on the TV. A local receiver rarely hears ground targets miles
+  // away.
+  const ground = new GroundPoller(
+    (at, aircraft) => hub.broadcastGround(at, aircraft),
     () => store.get().apiUrl,
+    () => store.get().airport,
     aggregatorGate,
   );
 
@@ -237,7 +238,7 @@ async function main(): Promise<void> {
   }
 
   poller.start();
-  sfoGround.start();
+  ground.start();
 
   server.listen(PORT, HOST, () => {
     console.log(`[server] listening on http://${HOST}:${PORT}`);

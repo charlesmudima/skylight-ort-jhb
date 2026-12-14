@@ -32,9 +32,51 @@ It also draws the **real sky** behind the planes - sun, moon, bright stars and
 constellations, and live **satellites including the ISS** - all at their true positions
 for your location and time. Tune everything from your phone.
 
-> Reference build is centered on **San Francisco International (SFO)**, but it works
-> anywhere - set your location in the control panel and import your airport's runways
-> by ICAO/IATA code (worldwide, via OurAirports) and you're flying.
+> **This fork is set up for O.R. Tambo International (FAOR, JNB), Johannesburg, and is
+> run on localhost.** It works anywhere - set your location in the control panel and
+> import your airport's runways by ICAO/IATA code (worldwide, via OurAirports).
+>
+> The original project, [cpaczek/skylight](https://github.com/cpaczek/skylight), is
+> built around San Francisco (SFO). Its build guide, pictures, Raspberry Pi appliance,
+> auto-update and live-stream pages are the original project's and are not set up or
+> tested in this fork.
+
+## Windows quick start (localhost)
+
+In PowerShell, with [Node.js](https://nodejs.org/) 20 or later installed. Neither way of
+getting pnpm needs administrator rights:
+
+```powershell
+npm install -g pnpm@10.28.2
+# or, instead: mkdir -Force "$env:APPDATA\npm"; corepack enable --install-directory "$env:APPDATA\npm"
+git clone https://github.com/charlesmudima/skylight-ort-jhb.git
+cd skylight-ort-jhb
+pnpm install
+$env:HOST = "127.0.0.1"; $env:TRACKER_HOST = "127.0.0.1"
+pnpm dev:server                  # first window
+```
+
+The server and tracker listen on every network interface unless told otherwise, and the
+web dev server does too unless given `--host`. Run the other two in their own windows:
+
+```powershell
+$env:TRACKER_HOST = "127.0.0.1"; pnpm dev:tracker
+```
+
+```powershell
+pnpm -F web dev --host 127.0.0.1
+```
+
+Then open http://127.0.0.1:5173/ (display), `/control.html` (settings) and `/tv.html`
+(TV dashboard). No radio is needed: the server reads the free adsb.fi feed.
+
+### Coverage around Johannesburg
+
+The free feed depends on volunteers' receivers, and there are few near O.R. Tambo. On an
+evening in December 2026, adsb.fi showed 8 airborne aircraft within 200 nautical miles,
+none lower than about 3,400 ft above the airport, and no identified ground traffic. Expect
+an empty ground panel, and aircraft that disappear on final approach and appear some way
+into the climb. A receiver of your own would see them.
 
 ## Features
 
@@ -116,13 +158,13 @@ There are two workloads, and they have very different requirements:
 Rule of thumb: **Pi Zero 2 W / 3B** = display only, **Pi 4** = display + local radio,
 **Pi 5** = everything including the camera tracker.
 
-## Quick start (local, no radio)
+## Quick start (macOS or Linux, no radio)
 
 Runs entirely on your computer against a free public ADS-B API.
 
 ```bash
 pnpm install
-DATA_SOURCE=api pnpm dev
+pnpm dev
 ```
 
 - **Display:** http://localhost:5173/
@@ -134,8 +176,8 @@ DATA_SOURCE=api pnpm dev
 
 **Then set your location** from the control panel's **Location** section - search a
 city/airport, tap **Current** to use the browser's location, or type `lat,lon`
-directly. The default is SFO, so until you change it you'll see San Francisco traffic
-(or nothing, if your radius is small). Your airport's runways can be drawn too:
+directly. The default is O.R. Tambo with a 30 mi (48 km) radius. Another airport's
+runways can be drawn too:
 type its ICAO/IATA code into **Location → Runways** and they're imported automatically.
 
 ### With a radio (locally)
@@ -147,6 +189,9 @@ DATA_SOURCE=radio pnpm dev
 ```
 
 ## Raspberry Pi appliance
+
+> The original project's, not set up in this fork: the commands below install and update
+> from the original repository.
 
 Full walkthrough in [`pi-setup/README.md`](pi-setup/README.md) (and a no-jargon
 version at [skylightceiling.com/build](https://skylightceiling.com/build)): flash the
@@ -206,8 +251,9 @@ tunnel rather than a LAN IP / `*.local`, add it to `ALLOWED_HOSTS` (see below).
 
 ## Troubleshooting
 
-**No planes, using the public API.** The view is centered on SFO until you set your
-location - open `/control` and use the **Location** section (search, **Current**, or
+**No planes, using the public API.** The view is centered on O.R. Tambo until you set
+your location, and coverage there is thin (see
+[Coverage around Johannesburg](#coverage-around-johannesburg)) - open `/control` and use the **Location** section (search, **Current**, or
 `lat,lon`). Then check the status line at the top of `/control`: it shows the live
 source, count, and the exact failure reason if polling is failing. If you're far from
 an airport, also widen the **Radius** slider.
@@ -263,21 +309,25 @@ fields:
 | `centerLat` / `centerLon` | **Your location** - where you're looking up. Editable from the panel's **Location** section (type a city, airport code, or `lat,lon`). |
 | `locationName` | Display name for the current location, shown in the control panel. |
 | `locationProfiles` | Saved places (favorite airports). Switch between them from the panel's **Location** section - tap **Save current** to store the active spot, then a chip to jump back to it. |
-| `radiusMiles` | How far out to show (default 3 - "what you could realistically see"). |
+| `radiusMiles` | How far out to show (default 30, wide because the free feeds hear little near the ground at Johannesburg). |
 | `radioUrl` / `apiUrl` | Where aircraft come from - your decoder's `aircraft.json`, and the aggregator used by the `api` source. Both live-editable from the panel's **Source** section (see [Aggregators](#aggregators)). |
 | `rotationDeg` / `mirrorX` | Calibration for the looking-up flip (tune against a real pass). |
 | `theme` | `ambient` · `telemetry` · `focus`. |
 | `showStars` / `showSun` / `showMoon` / `showSatellites` / `showPlanets` | Sky layer toggles. Planets (Venus, Jupiter, Mars, Saturn, Mercury) are drawn at their true positions, sized by brightness and labelled - so the display stays alive even with no traffic. |
 | `skyTimeOffsetMin` | Scrub the sky clock for testing (0 = live). |
+| `speedUnit` / `altitudeUnit` / `distanceUnit` | Default knots, feet and kilometres. |
+| `airport` | The home airport: its runways, ground panel and labels, and its elevation. |
 | `showDestArc` / `showRouteDetail` | "Window to elsewhere". |
 | `tracker.*` | The whole camera subsystem - driver (`sim`/`visca`), camera IP, mount calibration, target selection criteria, prediction/pursuit tuning, zoom + vision behavior. All live-tunable from the tracker debug UI. |
 
-**Using it somewhere other than SFO:** set your location from the control panel's
-**Location** section (or edit `centerLat`/`centerLon`). Stars, sun, moon, and satellites
-are computed for your coordinates automatically. The runway overlay is still SFO-specific
-geometry - turn off **Airport runways** if you've moved, or replace it in
-[`web/src/display/airports.ts`](web/src/display/airports.ts) with your local airport
-(coordinates from [OurAirports](https://ourairports.com/data/)).
+**Using it somewhere other than O.R. Tambo:** set your location from the control
+panel's **Location** section (or edit `centerLat`/`centerLon`), then import your airport
+under **Runways**. Stars, sun, moon, and satellites are computed for your coordinates
+automatically.
+
+Altitudes are shown as aircraft report them, above sea level. "How high up" figures, the
+sky projection and the route checks take off the home airport's elevation (O.R. Tambo is
+at 5,558 ft), so import the airport you are near.
 
 > Location search uses the free [Nominatim](https://nominatim.openstreetmap.org/)
 > (OpenStreetMap) service. Set `GEOCODE_USER_AGENT` to identify your deployment if you
@@ -305,7 +355,7 @@ do - it's also how you keep access if they move to keyed APIs.
 
 | Env | Default | Meaning |
 |---|---|---|
-| `DATA_SOURCE` | `radio` | `radio` (dump1090) or `api` (aggregator, no hardware) |
+| `DATA_SOURCE` | `api` | `radio` (dump1090) or `api` (aggregator, no hardware) |
 | `AIRCRAFT_JSON_URL` | `http://localhost:8080/data/aircraft.json` | dump1090 feed |
 | `API_URL` | `https://opendata.adsb.fi/api/v3/lat/{lat}/lon/{lon}/dist/{r}` | Aggregator for the `api` source. First-run default only - the control panel's **API URL** wins once set. See [Aggregators](#aggregators). |
 | `SUPPLEMENT_API` | `1` | When on radio, merge the API too (keeps landing aircraft alive) |

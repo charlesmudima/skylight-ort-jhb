@@ -1,5 +1,7 @@
 # Skylight → TikTok Live
 
+> The original project's, not set up or tested in this fork.
+
 Streams the plane tracker to TikTok Live in a vertical (9:16) layout:
 flight card on top, live sky camera in the middle, radar scope below.
 

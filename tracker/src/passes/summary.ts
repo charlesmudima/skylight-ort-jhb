@@ -3,7 +3,7 @@
 // docs/pass-archive.md defines them. No I/O and no clocks — every metric
 // here is unit-tested on a synthetic series (tracker/test/passes-summary).
 
-import type { Aircraft, MountModel } from "@shared/index.js";
+import type { Aircraft, Airport, MountModel } from "@shared/index.js";
 import { passGeometry } from "./geometry.js";
 import type { PassQuality } from "./quality.js";
 
@@ -229,6 +229,8 @@ export interface PassInput {
   endedAt: number;
   tz: string;
   hex: string;
+  /** The configured home airport, which decides what counts as a departure. */
+  home?: Pick<Airport, "icao" | "name">;
   /** Richest aircraft record seen during the pass (fields may be missing). */
   aircraft: Partial<Aircraft> | null;
   samples: Sample[];
@@ -465,7 +467,7 @@ export function buildPass(input: PassInput): PassJson {
   const last = lastGeo as Sample | null;
   const altFtAtCa = rInt(nearest("altFt"));
   const baroRateFpm = rInt(nearest("baroRateFpm"));
-  const geometry = passGeometry(samples, { origin: aircraft.origin, altFtAtCa, baroRateFpm });
+  const geometry = passGeometry(samples, { origin: aircraft.origin, home: input.home, altFtAtCa, baroRateFpm });
 
   const label = aircraft.flight ?? aircraft.hex;
   const head: PassEvent = { t: 0, kind: "target", label: `Target selected: ${label}` };

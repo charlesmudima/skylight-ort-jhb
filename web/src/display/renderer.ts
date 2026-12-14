@@ -44,6 +44,7 @@ import {
   type Aircraft,
   type Config,
   type GroundSample,
+  heightAboveAirportFt,
   type Meters,
   type Point,
   type SkyAngles,
@@ -92,6 +93,7 @@ interface Sample {
   t: number; // performance.now() at arrival
   m: Meters;
   altFt: number;
+  heightFt: number;
   track?: number;
   gs?: number;
 }
@@ -363,6 +365,7 @@ export class Renderer {
         ? llToMeters(ac.lat!, ac.lon!, cfg.centerLat, cfg.centerLon)
         : { east: 0, north: 0 };
       const altFt = ac.altBaro ?? ac.altGeom ?? 0;
+      const heightFt = heightAboveAirportFt(ac, cfg.airport) ?? 0;
       let tr = this.tracks.get(ac.hex);
       if (!tr) {
         tr = { ac, history: [], firstSeen: now, lastSeen: now, hasPos, life: 0 };
@@ -378,9 +381,10 @@ export class Renderer {
           !last ||
           last.m.east !== m.east ||
           last.m.north !== m.north ||
-          last.altFt !== altFt
+          last.altFt !== altFt ||
+          last.heightFt !== heightFt
         ) {
-          tr.history.push({ t: now, m, altFt, track: ac.track, gs: ac.gs });
+          tr.history.push({ t: now, m, altFt, heightFt, track: ac.track, gs: ac.gs });
         }
       }
     }
@@ -400,7 +404,7 @@ export class Renderer {
   private sampleAt(tr: Track, tt: number, cfg: Config): GroundSample | null {
     const h = tr.history;
     if (h.length === 0) return null;
-    if (tt <= h[0].t) return { m: h[0].m, altFt: h[0].altFt };
+    if (tt <= h[0].t) return { m: h[0].m, altFt: h[0].altFt, heightFt: h[0].heightFt };
     const lastS = h[h.length - 1];
     if (tt >= lastS.t) {
       const dt = Math.min((tt - lastS.t) / 1000, cfg.maxExtrapolationSec);
@@ -408,8 +412,8 @@ export class Renderer {
         ? deadReckon(lastS.m, lastS.track, lastS.gs, dt)
         : lastS.m;
       const vr = tr.ac.baroRate ?? 0;
-      const altFt = lastS.altFt + (vr / 60) * dt;
-      return { m, altFt };
+      const climbFt = (vr / 60) * dt;
+      return { m, altFt: lastS.altFt + climbFt, heightFt: Math.max(0, lastS.heightFt + climbFt) };
     }
     for (let i = h.length - 1; i > 0; i--) {
       if (h[i - 1].t <= tt && tt <= h[i].t) {
@@ -422,10 +426,11 @@ export class Renderer {
             north: a.m.north + (b.m.north - a.m.north) * f,
           },
           altFt: a.altFt + (b.altFt - a.altFt) * f,
+          heightFt: a.heightFt + (b.heightFt - a.heightFt) * f,
         };
       }
     }
-    return { m: lastS.m, altFt: lastS.altFt };
+    return { m: lastS.m, altFt: lastS.altFt, heightFt: lastS.heightFt };
   }
 
   private horizonM(cfg: Config): number {
@@ -601,7 +606,7 @@ export class Renderer {
     if (mid && track != null) {
       const ahead = deadReckon(mid.m, track, 120, 1);
       const p0 = this.toPoint(mid, cfg, proj, tr);
-      const p1 = this.toPoint({ m: ahead, altFt: mid.altFt }, cfg, proj, tr);
+      const p1 = this.toPoint({ ...mid, m: ahead }, cfg, proj, tr);
       return Math.atan2(p1.y - p0.y, p1.x - p0.x);
     }
     // No reported track anywhere in history: fall back to screen motion, but
@@ -649,7 +654,9 @@ export class Renderer {
           ctx.fillText(`${elev}°`, cx + r + 4, cy);
         }
       } else {
-        for (let step = 1; step <= Math.floor(convertDistance(cfg.radiusMiles, cfg.distanceUnit)); step++) {
+        const radius = convertDistance(cfg.radiusMiles, cfg.distanceUnit);
+        const every = ringSpacing(radius);
+        for (let step = every; step <= Math.floor(radius); step += every) {
           const r = step * (cfg.distanceUnit === "mi" ? MI_TO_M : KM_TO_M) * proj.pxPerM;
           ctx.beginPath();
           ctx.arc(cx, cy, r, 0, Math.PI * 2);
@@ -709,6 +716,8 @@ export class Renderer {
       let cx = 0;
       let cy = 0;
       let n = 0;
+      let top = Infinity;
+      let bottom = -Infinity;
       for (const r of ap.runways) {
         const a = this.toScreen(r.le, cfg, proj);
         const b = this.toScreen(r.he, cfg, proj);
@@ -734,6 +743,8 @@ export class Renderer {
         ctx.stroke();
         ctx.restore();
 
+        top = Math.min(top, a.y, b.y);
+        bottom = Math.max(bottom, a.y, b.y);
         cx += (a.x + b.x) / 2;
         cy += (a.y + b.y) / 2;
         n++;
@@ -742,6 +753,7 @@ export class Renderer {
       if (n) {
         cx /= n;
         cy /= n;
+        if (bottom - top < 80) cy = bottom + 16;
         ctx.save();
         ctx.font = `300 13px ${cfg.fonts.label}`;
         ctx.fillStyle = rgba(rwyRgb, 0.5 * cfg.brightness);
@@ -1179,7 +1191,7 @@ export class Renderer {
     const pts: { p: Point; age: number }[] = [];
     for (const s of h) {
       if (s.t < tt - windowMs || s.t > tt) continue;
-      const sample: GroundSample = { m: s.m, altFt: s.altFt };
+      const sample: GroundSample = { m: s.m, altFt: s.altFt, heightFt: s.heightFt };
       pts.push({
         p: this.toPoint(sample, cfg, proj, v.tr),
         age: (tt - s.t) / windowMs,
@@ -1456,6 +1468,11 @@ export class Renderer {
 
     ctx.restore();
   }
+}
+
+/** Ring spacing in display units that keeps the rings to about ten. */
+function ringSpacing(radius: number): number {
+  return [1, 2, 5, 10, 20].find((s) => radius / s <= 10) ?? 50;
 }
 
 function clamp01(x: number): number {

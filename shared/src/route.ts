@@ -1,3 +1,4 @@
+import { heightAboveAirportFt } from "./airport.js";
 import type { Aircraft } from "./aircraft.js";
 import type { Config } from "./config.js";
 
@@ -74,7 +75,7 @@ export function routePlausible(ac: Aircraft, cfg: Config): boolean {
   }
   if (!geomOk) return false;
 
-  const alt = ac.altBaro ?? ac.altGeom;
+  const alt = heightAboveAirportFt(ac, cfg.airport);
   const localTraffic = greatCircleMiles(ac.lat, ac.lon, cfg.centerLat, cfg.centerLon) < LOCAL_TRAFFIC_MI;
 
   // (b) heading consistency for low, nearby traffic with full route coordinates

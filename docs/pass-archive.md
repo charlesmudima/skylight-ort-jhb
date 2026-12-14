@@ -306,7 +306,7 @@ backfill `passes/tools/geometry-backfill.ts`):
   it reaches 2° from the last accepted track) so ADS-B jitter of a few tenths per
   update on a straight leg does not add up to a fake turn; steps > 45° are dropped.
   Positive net = clockwise = `right`.
-- `departure`: origin is `HOME_AIRPORT` (SFO/KSFO) **or** the aircraft is climbing
+- `departure`: origin is the configured home airport (IATA or ICAO) **or** the aircraft is climbing
   ≥ 800 fpm below 18,000 ft at CA (ADS-B `baroRateFpm`/`altFtAtCa`, else the
   least-squares climb of `slant·sin(pEl)` over the pass). Reason: the route
   database keys on the callsign and is often stale — most 298° climb-outs off
