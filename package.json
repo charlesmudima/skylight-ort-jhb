@@ -16,7 +16,7 @@
     "typecheck": "tsc -p shared/tsconfig.json && pnpm -F server typecheck && pnpm -F web typecheck && pnpm -F tracker typecheck"
   },
   "devDependencies": {
-    "concurrently": "^9.1.0",
+    "concurrently": "^9.2.5",
     "playwright": "^1.60.0",
     "typescript": "^5.7.2",
     "vitest": "^3.0.0"

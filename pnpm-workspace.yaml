@@ -7,6 +7,6 @@ packages:
 onlyBuiltDependencies:
   - esbuild
 
-# Our lockfile is freshly resolved + pinned; don't reject just-published
-# transitive deps (electron-to-chromium / node-releases) on install.
-minimumReleaseAge: 0
+# Refuse package versions published less than 24 hours ago (minutes). Newly
+# published releases are the usual vector for malicious package versions.
+minimumReleaseAge: 1440
