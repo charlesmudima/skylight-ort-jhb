@@ -18,7 +18,7 @@ WORKDIR /app
 # Install only the deps the server + web actually need (skips the tracker
 # workspace and its native deps). Manifests first so this layer caches on the
 # lockfile, not on source edits.
-COPY pnpm-workspace.yaml pnpm-lock.yaml package.json .npmrc ./
+COPY pnpm-workspace.yaml pnpm-lock.yaml package.json ./
 COPY shared/package.json shared/package.json
 COPY server/package.json server/package.json
 COPY web/package.json web/package.json
