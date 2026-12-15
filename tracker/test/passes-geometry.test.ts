@@ -2,6 +2,7 @@
 // on synthetic flights whose answers are known by construction.
 
 import { describe, expect, it } from "vitest";
+import { SFO_AIRPORT } from "@shared/index.js";
 import {
   foldAspect,
   geometricClimb,
@@ -78,7 +79,7 @@ describe("passGeometry: aspect and heading", () => {
   });
 
   it("nulls without elevation or track", () => {
-    const g = passGeometry(straight(90, 3000).map((s) => ({ ...s, pEl: null, track: null })), { origin: "SFO" });
+    const g = passGeometry(straight(90, 3000).map((s) => ({ ...s, pEl: null, track: null })), { origin: "SFO", home: SFO_AIRPORT });
     expect(g).toEqual({ headingAtCaDeg: null, aspectDeg: null, turnDeg: null, turnDir: null, departure: true });
     expect(passGeometry([], {}).aspectDeg).toBeNull();
   });
@@ -123,9 +124,16 @@ describe("turns", () => {
 
 describe("departure", () => {
   it("origin is the home airport (IATA or ICAO)", () => {
-    expect(isDeparture({ origin: "SFO" })).toBe(true);
-    expect(isDeparture({ origin: " ksfo" })).toBe(true);
-    expect(isDeparture({ origin: "OAK", altFtAtCa: 11000, baroRateFpm: 0 })).toBe(false);
+    const home = SFO_AIRPORT;
+    expect(isDeparture({ origin: "SFO", home })).toBe(true);
+    expect(isDeparture({ origin: " ksfo", home })).toBe(true);
+    expect(isDeparture({ origin: "OAK", home, altFtAtCa: 11000, baroRateFpm: 0 })).toBe(false);
+  });
+
+  it("the home airport is FAOR unless another is configured", () => {
+    expect(isDeparture({ origin: "JNB" })).toBe(true);
+    expect(isDeparture({ origin: "faor" })).toBe(true);
+    expect(isDeparture({ origin: "SFO" })).toBe(false);
   });
 
   it("falls back to a low climb-out when the route data is stale", () => {

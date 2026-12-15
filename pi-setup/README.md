@@ -1,5 +1,7 @@
 # Raspberry Pi setup
 
+> The original project's, not set up or tested in this fork.
+
 Turn a freshly-flashed Raspberry Pi OS card into the Skylight appliance. Tested on a
 **Raspberry Pi 5** with **Raspberry Pi OS Bookworm (64-bit, Desktop)**.
 

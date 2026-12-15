@@ -13,6 +13,7 @@ import {
   hfovFromZoomUnits,
   horizonMinEl,
   type Aircraft,
+  type Airport,
   type PassArchiveStatus,
   type TrackerConfig,
   type TrackerState,
@@ -60,6 +61,7 @@ export interface PassArchiveOptions {
   getState: () => TrackerState | null;
   find: (hex: string) => Aircraft | undefined;
   config: () => TrackerConfig;
+  airport?: () => Airport;
   build: () => PassBuild;
   codec?: () => string | null;
   uploader: PassUploader;
@@ -115,7 +117,7 @@ export class PassArchive {
 
   constructor(private opts: PassArchiveOptions) {
     this.now = opts.now ?? Date.now;
-    this.tz = opts.tz ?? process.env.PASS_ARCHIVE_TZ ?? process.env.TZ ?? "America/Los_Angeles";
+    this.tz = opts.tz ?? process.env.PASS_ARCHIVE_TZ ?? process.env.TZ ?? "Africa/Johannesburg";
     this.keepLocal = opts.keepLocal ?? DEFAULT_KEEP_LOCAL;
     this.maxBacklog = opts.maxBacklog ?? DEFAULT_MAX_BACKLOG;
     this.minPassSec = opts.minPassSec ?? MIN_PASS_SEC;
@@ -431,6 +433,7 @@ export class PassArchive {
       endedAt,
       tz: this.tz,
       hex: s.hex,
+      home: this.opts.airport?.(),
       aircraft: s.richest,
       samples: s.samples,
       events: s.events,

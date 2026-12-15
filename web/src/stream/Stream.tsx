@@ -76,7 +76,7 @@ export function Stream() {
       <header className="stream-top">
         <div className="stream-live">
           <span className="stream-live-dot" />
-          LIVE · SKY CAMERA OVER SFO
+          LIVE · SKY CAMERA{serverState.config && ` OVER ${serverState.config.airport.name}`}
         </div>
         {tracking ? (
           <div className="stream-card">

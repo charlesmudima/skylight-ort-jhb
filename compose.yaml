@@ -18,6 +18,7 @@ services:
       - "3000:3000"
     environment:
       DATA_SOURCE: api
+      TZ: Africa/Johannesburg
       # DATA_SOURCE: radio
       # AIRCRAFT_JSON_URL: http://192.168.1.50:8080/data/aircraft.json
       # Add your own hostname/tunnel if you expose this beyond the LAN:

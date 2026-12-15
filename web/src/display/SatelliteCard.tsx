@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { SkyBody } from "./celestial.js";
+import { formatDistance, type Config } from "@shared/index.js";
 
 interface SatCatEntry {
   noradId: string;
@@ -26,10 +27,9 @@ function formatLaunchDate(raw?: string): string | null {
   return d.toLocaleDateString("en-US", { month: "short", year: "numeric" });
 }
 
-function describeOrbit(sat: SkyBody): string {
+function describeOrbit(sat: SkyBody, cfg: Config): string {
   if (sat.altitudeKm == null) return "altitude unavailable";
   const km = Math.round(sat.altitudeKm);
-  const mi = Math.round(sat.altitudeKm * 0.621371);
 
   let regime: string;
   if (km < 2000) regime = "low Earth orbit";
@@ -37,7 +37,7 @@ function describeOrbit(sat: SkyBody): string {
   else if (km < 35786 * 1.1) regime = "geostationary orbit";
   else regime = "high Earth orbit";
 
-  return `${regime} · ${mi.toLocaleString("en-US")} mi up`;
+  return `${regime} · ${formatDistance(sat.altitudeKm * 0.621371, cfg.distanceUnit)} up`;
 }
 
 function issNote(sat: SkyBody): string | null {
@@ -56,8 +56,8 @@ function Row(props: { label: string; value: string }) {
   );
 }
 
-export function SatelliteCard(props: { sat: SkyBody; onClose: () => void }) {
-  const { sat, onClose } = props;
+export function SatelliteCard(props: { sat: SkyBody; cfg: Config; onClose: () => void }) {
+  const { sat, cfg, onClose } = props;
   const [entry, setEntry] = useState<SatCatEntry | null>(null);
 
   useEffect(() => {
@@ -124,7 +124,7 @@ export function SatelliteCard(props: { sat: SkyBody; onClose: () => void }) {
       <div style={{ height: 1, background: "rgba(255,255,255,0.06)", margin: "10px 0 8px" }} />
 
       <Row label="Type" value={entry?.category ?? "Satellite"} />
-      <Row label="Orbit" value={describeOrbit(sat)} />
+      <Row label="Orbit" value={describeOrbit(sat, cfg)} />
       {entry?.owner && <Row label="Operator" value={entry.owner} />}
       {formatLaunchDate(entry?.launchDate) && (
         <Row label="Launched" value={formatLaunchDate(entry?.launchDate)!} />

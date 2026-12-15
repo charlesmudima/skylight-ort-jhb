@@ -9,7 +9,7 @@ import { NM_PER_MILE, llToMeters, metersToMiles, rangeMeters } from "@shared/ind
 import { lookupAirline, lookupType } from "./enrich/tables.js";
 import type { RouteEnricher } from "./enrich/routes.js";
 import { checkRoute, type RouteFields } from "./enrich/route-check.js";
-import { SFO_AIRPORT } from "@shared/index.js";
+import { FAOR_AIRPORT } from "@shared/index.js";
 
 /** Raw readsb-style aircraft record (subset we use). */
 interface RawAircraft {
@@ -529,7 +529,7 @@ export class Poller {
       rej = undefined;
     }
     if (route) {
-      const v = checkRoute(ac, route, this.o.getConfig().airport ?? SFO_AIRPORT);
+      const v = checkRoute(ac, route, this.o.getConfig().airport ?? FAOR_AIRPORT);
       if (!v.ok) {
         rej = {
           callsign,

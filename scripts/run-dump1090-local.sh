@@ -7,8 +7,9 @@ set -euo pipefail
 SRC="${SRC:-/tmp/dump1090-fa}"
 JSON_DIR="${JSON_DIR:-/tmp/adsb-json}"
 PORT="${PORT:-8080}"
-LAT="${LAT:-37.6213}"
-LON="${LON:--122.379}"
+# dump1090 drops positions more than 300 nm from here; the default is FAOR.
+LAT="${LAT:--26.140081}"
+LON="${LON:-28.246801}"
 
 # Use the rtl-sdr-blog build we installed to /usr/local.
 export PKG_CONFIG_PATH="/usr/local/lib/pkgconfig:/usr/local/lib64/pkgconfig:${PKG_CONFIG_PATH:-}"

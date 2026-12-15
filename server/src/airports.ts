@@ -82,6 +82,7 @@ export async function lookupAirport(code: string, dataDir: string): Promise<Airp
   const cLon = h.indexOf("longitude_deg");
   const cIcao = h.indexOf("icao_code");
   const cIata = h.indexOf("iata_code");
+  const cElev = h.indexOf("elevation_ft");
 
   let row: string[] | null = null;
   for (let i = 1; i < lines.length; i++) {
@@ -142,7 +143,16 @@ export async function lookupAirport(code: string, dataDir: string): Promise<Airp
   }
 
   const iata = cIata >= 0 ? row[cIata] : "";
-  return { icao: ident, name: iata || ident, fullName: row[cName], lat, lon, runways };
+  const elevation = parseFloat(row[cElev]);
+  return {
+    icao: ident,
+    name: iata || ident,
+    fullName: row[cName],
+    lat,
+    lon,
+    elevationFt: Number.isFinite(elevation) ? elevation : undefined,
+    runways,
+  };
 }
 
 /**

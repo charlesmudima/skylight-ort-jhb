@@ -391,9 +391,10 @@ export function Display() {
             }}
           />
         )}
-        {selected && selected.kind === "satellite" && (liveSat ?? selected.sat) && (
+        {selected && cfg && selected.kind === "satellite" && (liveSat ?? selected.sat) && (
           <SatelliteCard
             sat={(liveSat ?? selected.sat) as SkyBody}
+            cfg={cfg}
             onClose={() => {
               setSelected(null);
               rendererRef.current?.setSelected(null);

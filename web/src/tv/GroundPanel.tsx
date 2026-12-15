@@ -1,46 +1,43 @@
-// SFO surface panel — "who's next": a mini airport diagram drawn from the
+// Airport surface panel — "who's next": a mini airport diagram drawn from the
 // real runway geometry with live ground traffic from the aggregator (via the
-// server's sfoGround feed). Taxiing aircraft (the ones about to be overhead)
-// glow; parked/stationary traffic stays dim. Shown on the TV and the Twitch
-// stream layout; the vertical TikTok page doesn't render it.
+// server's ground feed). Taxiing aircraft (the ones about to be overhead)
+// glow; parked/stationary traffic stays dim. Shown on the TV; the
+// vertical TikTok page doesn't render it.
 
 import { useMemo } from "react";
-import type { GroundAircraft } from "@shared/index.js";
-import { DEG, SFO_AIRPORT as SFO } from "@shared/index.js";
+import type { Airport, GroundAircraft } from "@shared/index.js";
+import { groundExtentM, llToMeters } from "@shared/index.js";
 
-/** Diagram center: SFO ARP. */
-const LAT0 = 37.6213;
-const LON0 = -122.379;
-/** Meters per degree at SFO's latitude. */
-const M_PER_LAT = 110540;
-const M_PER_LON = 111320 * Math.cos(LAT0 * DEG);
-/** Diagram extent: ±this many meters from the ARP. */
-const EXTENT_M = 2300;
 const VIEW = 300; // square viewBox
 
-function toXY(lat: number, lon: number): { x: number; y: number } {
-  const e = (lon - LON0) * M_PER_LON;
-  const n = (lat - LAT0) * M_PER_LAT;
-  return {
-    x: VIEW / 2 + (e / EXTENT_M) * (VIEW / 2),
-    y: VIEW / 2 - (n / EXTENT_M) * (VIEW / 2),
+/** Diagram position of a point, centred on the airport's reference point. */
+function projector(airport: Airport) {
+  const extent = groundExtentM(airport);
+  return (lat: number, lon: number): { x: number; y: number } => {
+    const m = llToMeters(lat, lon, airport.lat, airport.lon);
+    return {
+      x: VIEW / 2 + (m.east / extent) * (VIEW / 2),
+      y: VIEW / 2 - (m.north / extent) * (VIEW / 2),
+    };
   };
 }
 
 /** Moving on the surface = taxiing/rolling; these are the "next up" planes. */
 const TAXI_MIN_KT = 3;
 
-export function SfoGroundPanel(props: {
+export function GroundPanel(props: {
   ground: { at: number; aircraft: GroundAircraft[] } | null;
+  airport: Airport;
 }): JSX.Element | null {
-  const { ground } = props;
+  const { ground, airport } = props;
+  const toXY = useMemo(() => projector(airport), [airport]);
   const runways = useMemo(
     () =>
-      SFO.runways.map((r) => ({
+      airport.runways.map((r) => ({
         a: toXY(r.le[0], r.le[1]),
         b: toXY(r.he[0], r.he[1]),
       })),
-    [],
+    [airport, toXY],
   );
   if (!ground) return null;
 
@@ -56,7 +53,7 @@ export function SfoGroundPanel(props: {
   return (
     <aside className="tv-ground">
       <div className="tv-ground-title">
-        SFO GROUND · {planes.length} AIRCRAFT
+        {airport.name} GROUND · {planes.length} AIRCRAFT
       </div>
       <svg viewBox={`0 0 ${VIEW} ${VIEW}`} className="tv-ground-map">
         {/* runways */}

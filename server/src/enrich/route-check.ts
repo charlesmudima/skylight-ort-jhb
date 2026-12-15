@@ -12,7 +12,7 @@
 // passes within 50 km of SFO too, and its OAK/SJC origin is right, so any
 // endpoint near the home airport counts as local.
 
-import { greatCircleMiles, bearing, MI_TO_KM } from "@shared/index.js";
+import { greatCircleMiles, bearing, heightAboveAirportFt, MI_TO_KM } from "@shared/index.js";
 import type { Aircraft, Airport } from "@shared/index.js";
 
 export interface RouteFields {
@@ -41,7 +41,7 @@ type PlaneState = Pick<Aircraft, "lat" | "lon" | "altBaro" | "altGeom" | "baroRa
 
 /** Vertical rule applies within this distance of the home airport… */
 export const NEAR_HOME_KM = 50;
-/** …below this altitude… */
+/** …below this height above the airport… */
 export const LOW_ALT_FT = 15_000;
 /** …when climbing/descending faster than this. */
 export const VERTICAL_FPM = 500;
@@ -84,7 +84,7 @@ export function checkRoute(ac: PlaneState, route: RouteFields, home: Airport): R
   const hasDest = !!route.destination || route.destLat != null;
   if (!hasOrigin && !hasDest) return { ok: true };
 
-  const alt = ac.altBaro ?? ac.altGeom ?? null;
+  const alt = heightAboveAirportFt(ac, home);
   const homeKm = distKm(ac.lat, ac.lon, home.lat, home.lon);
   const atHome = homeKm <= AT_HOME_KM && alt != null && alt < AT_HOME_ALT_FT;
 

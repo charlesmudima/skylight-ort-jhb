@@ -1,6 +1,6 @@
-// SFO surface traffic from the configured aggregator API — feeds the "who's
+// Home airport surface traffic from the configured aggregator API — feeds the "who's
 // taxiing / who's next" panel on the TV and the Twitch stream. The local
-// receiver rarely hears surface targets 13 mi away at ground level, so this
+// receiver rarely hears surface targets miles away at ground level, so this
 // comes from the aggregator instead.
 //
 // It follows config.apiUrl rather than pinning a provider of its own: when
@@ -11,12 +11,13 @@
 // stay around 1 req/s; we're far under). Failures skip the tick and keep
 // the last snapshot — the panel just shows slightly stale dots.
 
-import type { GroundAircraft } from "@shared/index.js";
+import { groundExtentM, type Airport, type GroundAircraft } from "@shared/index.js";
 import { API_USER_AGENT, buildPointUrl, type AggregatorGate } from "./datasource.js";
 
-const SFO_LAT = 37.6213;
-const SFO_LON = -122.379;
-const RADIUS_NM = 3;
+const MIN_RADIUS_NM = 3;
+/** Far enough to reach the corners of the panel's square diagram. */
+const radiusNm = (airport: Airport): number =>
+  Math.max(MIN_RADIUS_NM, Math.ceil((groundExtentM(airport) * Math.SQRT2) / 1852));
 const POLL_MS = 6000;
 
 /** Raw readsb-style aircraft record (the fields we read). */
@@ -33,7 +34,7 @@ interface RawGroundAircraft {
   lon?: number;
 }
 
-export class SfoGroundPoller {
+export class GroundPoller {
   private timer: ReturnType<typeof setInterval> | null = null;
   private last: { at: number; aircraft: GroundAircraft[] } | null = null;
   private lastErrorLogAt = 0;
@@ -43,6 +44,8 @@ export class SfoGroundPoller {
     /** The live config.apiUrl template — read per poll so a provider change
      *  from the control panel takes effect without a restart. */
     private getApiUrl: () => string,
+    /** Read per poll, so importing another airport moves the panel. */
+    private getAirport: () => Airport,
     /** Shared with the main poller so the two never hit the aggregator in
      *  the same second. */
     private gate: AggregatorGate,
@@ -66,7 +69,8 @@ export class SfoGroundPoller {
 
   private async poll(): Promise<void> {
     try {
-      const url = buildPointUrl(this.getApiUrl(), SFO_LAT, SFO_LON, RADIUS_NM);
+      const airport = this.getAirport();
+      const url = buildPointUrl(this.getApiUrl(), airport.lat, airport.lon, radiusNm(airport));
       await this.gate.wait();
       const res = await fetch(url, {
         headers: { "User-Agent": API_USER_AGENT },
@@ -106,7 +110,7 @@ export class SfoGroundPoller {
       const now = Date.now();
       if (now - this.lastErrorLogAt > 60_000) {
         this.lastErrorLogAt = now;
-        console.warn(`[sfo-ground] poll failed: ${(err as Error).message}`);
+        console.warn(`[ground] poll failed: ${(err as Error).message}`);
       }
     }
   }

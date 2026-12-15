@@ -698,7 +698,7 @@ export class ControlLoop {
    *  it parks at (a morning sun sits right over the airport bearing). */
   private homeAimNow(cfg: TrackerConfig, now: number): { azDeg: number; elDeg: number } {
     const azDeg =
-      cfg.home.mode === "sfo" // "face the configured airport" (named for the first site)
+      cfg.home.mode === "airport"
         ? azElFromSite(cfg.site, { ...(this.upstream.getConfig().airport ?? DEFAULT_CONFIG.airport), altM: cfg.site.altM }).azDeg
         : cfg.home.azDeg;
     const sun = this.sunAt(cfg.site, now);

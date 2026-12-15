@@ -1,5 +1,14 @@
 import type { Aircraft, Config } from "@shared/index.js";
-import { routePlausible, greatCircleMiles, EMERGENCY_SQUAWKS } from "@shared/index.js";
+import {
+  routePlausible,
+  greatCircleMiles,
+  heightAboveAirportFt,
+  convertAltitude,
+  formatAltitude,
+  formatDistance,
+  formatSpeed,
+  EMERGENCY_SQUAWKS,
+} from "@shared/index.js";
 import { useEffect, useState } from "react";
 
 const cityCache = new Map<string, string>();
@@ -33,16 +42,19 @@ async function airlineFor(callsign?: string | null): Promise<string | null> {
   }
 }
 
-function relatableAltitude(ft?: number | null): string {
-  if (ft == null) return "altitude unknown";
-  const miles = (ft / 5280).toFixed(1);
-  return `${ft.toLocaleString("en-US")} ft · about ${miles} mi up`;
+/** How high the aircraft is above the home airport. The reported altitude is
+ *  above sea level, so the two differ by the field's elevation. */
+export function heightUp(ac: Aircraft, cfg: Config): string | null {
+  const height = heightAboveAirportFt(ac, cfg.airport);
+  if (height == null) return null;
+  const up = Math.round(convertAltitude(height, cfg.altitudeUnit) / 5) * 5;
+  return `about ${up.toLocaleString()} ${cfg.altitudeUnit}`;
 }
 
-function verticalTrend(rate?: number | null): string | null {
+function verticalTrend(rate: number | null | undefined, cfg: Config): string | null {
   if (rate == null || Math.abs(rate) < 150) return null;
-  const fpm = Math.abs(Math.round(rate / 100) * 100);
-  return rate > 0 ? `climbing · ${fpm.toLocaleString("en-US")} ft/min` : `descending · ${fpm.toLocaleString("en-US")} ft/min`;
+  const perMin = formatAltitude(Math.abs(Math.round(rate / 100) * 100), cfg.altitudeUnit);
+  return `${rate > 0 ? "climbing" : "descending"} · ${perMin}/min`;
 }
 
 const COMPASS = ["N","NNE","NE","ENE","E","ESE","SE","SSE","S","SSW","SW","WSW","W","WNW","NW","NNW"];
@@ -104,8 +116,9 @@ function Row(props: { label: string; value: string }) {
 export function PlaneCard(props: { ac: Aircraft; cfg: Config; onClose: () => void }) {
   const { ac, cfg, onClose } = props;
   const alt = ac.altBaro ?? ac.altGeom;
+  const up = heightUp(ac, cfg);
   const route = resolveRoute(ac, cfg);
-  const trend = verticalTrend(ac.baroRate);
+  const trend = verticalTrend(ac.baroRate, cfg);
   const heading = headingLabel(ac.track);
   const isEmergency = !!ac.squawk && EMERGENCY_SQUAWKS.has(ac.squawk);
 
@@ -186,9 +199,10 @@ export function PlaneCard(props: { ac: Aircraft; cfg: Config; onClose: () => voi
 
       <div style={{ height: 1, background: "rgba(255,255,255,0.06)", margin: "10px 0 8px" }} />
 
-      <Row label="Altitude" value={relatableAltitude(alt ?? undefined)} />
+      <Row label="Altitude" value={alt != null ? formatAltitude(alt, cfg.altitudeUnit) : "unknown"} />
+      {up && <Row label={`Above ${cfg.airport.name}`} value={up} />}
       {trend && <Row label="Vertical" value={trend} />}
-      {ac.gs != null && <Row label="Speed" value={`${Math.round(ac.gs)} kt`} />}
+      {ac.gs != null && <Row label="Speed" value={formatSpeed(ac.gs, cfg.speedUnit)} />}
       {ac.registration && <Row label="Tail #" value={ac.registration} />}
       {heading && <Row label="Heading" value={heading} />}
       {ac.squawk && (
@@ -208,7 +222,7 @@ export function PlaneCard(props: { ac: Aircraft; cfg: Config; onClose: () => voi
             const mi = milesToGo(ac, route?.dest);
             return mi != null ? (
               <div style={{ color: "#8B98AC", fontSize: 12, marginTop: 2 }}>
-                {mi.toLocaleString("en-US")} mi to go
+                {formatDistance(mi, cfg.distanceUnit)} to go
               </div>
             ) : null;
           })()}

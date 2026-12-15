@@ -23,7 +23,7 @@ import { useStabilize } from "./useStabilize.js";
 import { useDelayed, useLiveStab } from "./liveStab/useLiveStab.js";
 import type { StabFrameInfo } from "./liveStab/LiveStabilizer.js";
 import { SkyPolar } from "../tracker/components/SkyPolar.js";
-import { SfoGroundPanel } from "./SfoGround.js";
+import { GroundPanel } from "./GroundPanel.js";
 
 function routeLine(ac: Aircraft | undefined): { from?: string; to?: string } {
   if (!ac) return {};
@@ -277,8 +277,9 @@ export function Tv() {
   // ?route=0 hides origin/destination — for live-streaming this page (the
   // route data is too unreliable to broadcast). The living-room TV keeps it.
   const showRoute = params.get("route") !== "0";
-  // ?ground=0 hides the SFO surface panel.
+  // ?ground=0 hides the airport surface panel.
   const showGround = params.get("ground") !== "0";
+  const airport = serverState.config?.airport;
   const { from, to } = routeLine(targetAc);
   const tracking = Boolean(target?.hex);
 
@@ -357,7 +358,7 @@ export function Tv() {
         </div>
         <div className="tv-clock">
           {mse.ok && fps != null ? `${fps} FPS · ` : ""}
-          {mse.ok ? "" : "MJPEG · "}SFO · {clock}
+          {mse.ok ? "" : "MJPEG · "}{airport && `${airport.name} · `}{clock}
         </div>
       </header>
 
@@ -368,8 +369,8 @@ export function Tv() {
         <NextUp next={liveState?.nextPlane} eta={nextEta} />
       </aside>
 
-      {/* SFO surface traffic — who's taxiing / next up */}
-      {showGround && <SfoGroundPanel ground={serverState.sfoGround} />}
+      {/* airport surface traffic — who's taxiing / next up */}
+      {showGround && airport && <GroundPanel ground={serverState.ground} airport={airport} />}
 
       {/* flight card */}
       <section className={`tv-card ${tracking ? "" : "idle"}`}>
