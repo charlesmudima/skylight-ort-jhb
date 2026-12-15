@@ -67,29 +67,48 @@ function gaussianBlur(src: Float32Array, w: number, h: number, sigma: number): F
   return out;
 }
 
-function renderFrame(plane: PlaneSpec | null, seed = 1): LumaFrame {
-  const rand = rng(seed);
+// The sky and the blurred plane layer do not depend on the noise seed, so they are rendered once
+// per spec and reused: the Gaussian blur is most of the cost, and assessPass's fake ffmpeg
+// renders up to MAX_CANDIDATES frames of the same plane. Callers must not write to them.
+let skyCache: Float32Array | null = null;
+function renderSky(): Float32Array {
+  if (skyCache) return skyCache;
   const sky = new Float32Array(W * H);
   for (let y = 0; y < H; y++)
     for (let x = 0; x < W; x++) {
       const dx = (x - W / 2) / W, dy = (y - H / 2) / W;
       sky[y * W + x] = 165 + 12 * (x / W) - 70 * (dx * dx + dy * dy); // gradient + vignette
     }
-  let img = new Float32Array(W * H);
-  if (plane) {
-    // Plane layer: 1 inside the silhouette (fuselage + wings + tailplane), then blurred.
-    const m = new Float32Array(W * H);
-    const px = plane.cx * W, py = plane.cy * H, s = plane.span;
-    const box = (x0: number, y0: number, x1: number, y1: number) => {
-      for (let y = Math.max(0, Math.round(y0)); y <= Math.min(H - 1, Math.round(y1)); y++)
-        for (let x = Math.max(0, Math.round(x0)); x <= Math.min(W - 1, Math.round(x1)); x++) m[y * W + x] = 1;
-    };
-    box(px - 0.06 * s, py - 0.5 * s, px + 0.06 * s, py + 0.5 * s);        // fuselage
-    box(px - 0.5 * s, py - 0.06 * s, px + 0.5 * s, py + 0.04 * s);        // wings
-    box(px - 0.18 * s, py + 0.36 * s, px + 0.18 * s, py + 0.42 * s);      // tailplane
-    const mb = gaussianBlur(m, W, H, plane.blur ?? 0);
-    for (let i = 0; i < img.length; i++) img[i] = sky[i] * (1 - mb[i]) + plane.level * mb[i];
-  } else img = sky;
+  return (skyCache = sky);
+}
+
+const layerCache = new Map<string, Float32Array>();
+function renderClean(plane: PlaneSpec | null): Float32Array {
+  const sky = renderSky();
+  if (!plane) return sky;
+  const key = `${plane.cx},${plane.cy},${plane.span},${plane.level},${plane.blur ?? 0}`;
+  const hit = layerCache.get(key);
+  if (hit) return hit;
+  // Plane layer: 1 inside the silhouette (fuselage + wings + tailplane), then blurred.
+  const m = new Float32Array(W * H);
+  const px = plane.cx * W, py = plane.cy * H, s = plane.span;
+  const box = (x0: number, y0: number, x1: number, y1: number) => {
+    for (let y = Math.max(0, Math.round(y0)); y <= Math.min(H - 1, Math.round(y1)); y++)
+      for (let x = Math.max(0, Math.round(x0)); x <= Math.min(W - 1, Math.round(x1)); x++) m[y * W + x] = 1;
+  };
+  box(px - 0.06 * s, py - 0.5 * s, px + 0.06 * s, py + 0.5 * s);        // fuselage
+  box(px - 0.5 * s, py - 0.06 * s, px + 0.5 * s, py + 0.04 * s);        // wings
+  box(px - 0.18 * s, py + 0.36 * s, px + 0.18 * s, py + 0.42 * s);      // tailplane
+  const mb = gaussianBlur(m, W, H, plane.blur ?? 0);
+  const img = new Float32Array(W * H);
+  for (let i = 0; i < img.length; i++) img[i] = sky[i] * (1 - mb[i]) + plane.level * mb[i];
+  layerCache.set(key, img);
+  return img;
+}
+
+function renderFrame(plane: PlaneSpec | null, seed = 1): LumaFrame {
+  const rand = rng(seed);
+  const img = renderClean(plane);
   const data = new Uint8Array(W * H);
   for (let i = 0; i < data.length; i++) data[i] = Math.max(0, Math.min(255, Math.round(img[i] + (rand() - 0.5) * 3)));
   return { width: W, height: H, data };
@@ -281,6 +300,8 @@ describe("scorePass", () => {
 // --- end to end with a fake ffmpeg ---
 
 describe("assessPass", () => {
+  // Up to 12 full-size analyzeFrame calls take about 2.5 s on a laptop, and can exceed vitest's
+  // 5 s default when the full suite shares the CPU.
   it("decodes at most MAX_CANDIDATES (12) frames and picks the sharp one as the beauty shot", async () => {
     // In focus only from 26 to 34 s (autofocus settles for a while, then hunts again).
     const sharpAt = 30;
@@ -307,7 +328,7 @@ describe("assessPass", () => {
     expect(Math.abs(r.quality.bestFrameSec! - sharpAt)).toBeLessThan(4);
     expect(r.quality.sharpness!).toBeGreaterThan(0.8);
     expect(r.quality.method).toBe("q1");
-  });
+  }, 30_000);
 
   it("falls back to telemetry when there is no clip", async () => {
     const r = await assessPass({ clipPath: null, clipDurationSec: null, pass: basePass(), series: null });
