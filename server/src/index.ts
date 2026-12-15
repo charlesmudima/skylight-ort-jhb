@@ -91,7 +91,7 @@ async function main(): Promise<void> {
   // treats the response as same-origin with attacker.com. We reject any
   // request whose Host header is not in the operator's allowlist before any
   // body parsing or routing runs.
-  const hostMatcher = buildHostMatcher(process.env);
+  const hostMatcher = buildHostMatcher(process.env, HOST);
   app.use((req, res, next) => {
     const host = req.headers.host;
     if (!hostMatcher.test(host)) {

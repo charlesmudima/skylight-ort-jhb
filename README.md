@@ -362,8 +362,8 @@ do - it's also how you keep access if they move to keyed APIs.
 | `SUPPLEMENT_API` | `1` | When on radio, merge the API too (keeps landing aircraft alive) |
 | `PORT` / `HOST` | `3000` / `127.0.0.1` | HTTP + WebSocket. `HOST` also sets where the web dev server listens. |
 | `TRACKER_PORT` / `TRACKER_HOST` | `3001` / `127.0.0.1` | The camera tracker's HTTP + WebSocket |
-| `ALLOWED_HOSTS` | *(empty)* | Extra Host/Origin allowlist entries for the server and tracker, comma-separated. Wildcards: `*.example.com`. Loopback, RFC1918 LAN, IPv6 ULA / link-local, and `*.local` are allowed by default. |
-| `ALLOW_PRIVATE_LAN` | `1` | Set `0` to refuse private LAN addresses as well, leaving loopback, mDNS and `ALLOWED_HOSTS` |
+| `ALLOWED_HOSTS` | *(empty)* | Extra Host/Origin allowlist entries for the server and tracker, comma-separated. Wildcards: `*.example.com`. Loopback is always allowed. |
+| `ALLOW_PRIVATE_LAN` | on when `HOST` / `TRACKER_HOST` is not loopback | Whether private LAN addresses (RFC1918, IPv6 ULA / link-local) and `*.local` names are allowed. `1` allows them, `0` refuses them; unset follows that process's listening address. |
 | `GEOCODE_USER_AGENT` | *(skylight default)* | User-Agent sent to Nominatim for location search |
 
 ### Network access
@@ -386,20 +386,22 @@ HOST=0.0.0.0 TRACKER_HOST=0.0.0.0 pnpm dev
 ```
 
 Then open `http://<this-computer's-IP>:5173/control.html`. For Docker, change the port in
-`compose.yaml` to `"3000:3000"` and use port 3000. Windows may ask you to allow Node.js or
-Docker through the firewall.
+`compose.yaml` to `"3000:3000"`, set `ALLOW_PRIVATE_LAN` there to `"1"`, and use port 3000.
+Windows may ask you to allow Node.js or Docker through the firewall.
 
 Whatever the server listens on, the server and tracker also check who is asking:
 
 - the `Host` header, and the `Origin` header of writes and WebSockets, must be on the
-  allowlist. By default that is `localhost`, `127.0.0.1`, `[::1]`, `*.local` and private
-  LAN addresses (`10/8`, `172.16/12`, `192.168/16`, `169.254/16`, IPv6 ULA + link-local).
-  Add any other name you use with `ALLOWED_HOSTS`, for example
+  allowlist. On `127.0.0.1` that is `localhost`, `127.0.0.1` and `[::1]` only, so a page
+  served by another device on your network cannot drive Skylight through your browser.
+  Once `HOST` (or `TRACKER_HOST`, for the tracker) opens it to the network, the allowlist
+  adds `*.local` names and private LAN addresses (`10/8`, `172.16/12`, `192.168/16`,
+  `169.254/16`, IPv6 ULA + link-local). `ALLOW_PRIVATE_LAN` overrides that choice either
+  way. Add any other name you use with `ALLOWED_HOSTS`, for example
   `ALLOWED_HOSTS=skylight.mydomain.com`;
 - a write that the browser marks as coming from another site is refused. Browsers do not
-  all mark WebSockets, so a page served from a private LAN address or a `*.local` name can
-  still change settings through one. `ALLOW_PRIVATE_LAN=0` refuses pages on LAN addresses,
-  which also ends phone access by IP address;
+  all mark WebSockets, so with the network opted in, a page served from a private LAN
+  address or a `*.local` name can still change settings through one;
 - the server's `POST` endpoints take only `content-type: application/json`, including
   `/api/config/reset`:
 

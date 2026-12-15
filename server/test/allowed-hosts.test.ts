@@ -1,12 +1,40 @@
 import { describe, expect, it } from "vitest";
-import { buildHostMatcher, originHostname } from "../src/allowed-hosts.js";
+import { buildHostMatcher, listensOnLoopbackOnly, originHostname } from "../src/allowed-hosts.js";
 
 // The host/origin allowlist is a security boundary (DNS-rebinding + cross-site
 // WS hijack). These tests lock in the allow set AND, more importantly, the
 // spoofs that must stay rejected.
 
-describe("buildHostMatcher (default topology)", () => {
-  const m = buildHostMatcher({});
+const LAN_HOSTS = ["192.168.1.42", "10.0.0.5", "172.16.0.1", "172.31.255.254", "169.254.1.1", "skylight.local"];
+const LAN_V6_HOSTS = ["[fd00::1]", "[fc00::abcd]", "[fe80::1]"];
+
+// A LAN or .local page open in this computer's browser must not reach
+// a Skylight that listens on loopback, since some browsers mark no WebSocket.
+describe("buildHostMatcher (listening on loopback, the shipped default)", () => {
+  const m = buildHostMatcher({}, "127.0.0.1");
+
+  it("allows loopback + localhost (with and without port)", () => {
+    for (const h of ["localhost", "localhost:3000", "127.0.0.1", "127.0.0.1:8080", "[::1]", "[::1]:3000"]) {
+      expect(m.test(h), h).toBe(true);
+    }
+  });
+
+  it("refuses private LAN addresses and .local names", () => {
+    for (const h of [...LAN_HOSTS, ...LAN_V6_HOSTS, "SKYLIGHT.LOCAL:3000"]) {
+      expect(m.test(h), h).toBe(false);
+    }
+  });
+
+  it("lets ALLOW_PRIVATE_LAN=1 trust them anyway", () => {
+    const opted = buildHostMatcher({ ALLOW_PRIVATE_LAN: "1" }, "127.0.0.1");
+    for (const h of [...LAN_HOSTS, ...LAN_V6_HOSTS]) {
+      expect(opted.test(h), h).toBe(true);
+    }
+  });
+});
+
+describe("buildHostMatcher (listening on the network, the Wi-Fi opt-in)", () => {
+  const m = buildHostMatcher({}, "0.0.0.0");
 
   it("allows loopback + localhost (with and without port)", () => {
     for (const h of ["localhost", "localhost:3000", "127.0.0.1", "127.0.0.1:8080", "[::1]", "[::1]:3000"]) {
@@ -15,13 +43,13 @@ describe("buildHostMatcher (default topology)", () => {
   });
 
   it("allows the documented LAN + mDNS topology", () => {
-    for (const h of ["192.168.1.42", "10.0.0.5", "172.16.0.1", "172.31.255.254", "169.254.1.1", "skylight.local"]) {
+    for (const h of LAN_HOSTS) {
       expect(m.test(h), h).toBe(true);
     }
   });
 
   it("allows IPv6 ULA and link-local", () => {
-    for (const h of ["[fd00::1]", "[fc00::abcd]", "[fe80::1]"]) {
+    for (const h of LAN_V6_HOSTS) {
       expect(m.test(h), h).toBe(true);
     }
   });
@@ -56,24 +84,38 @@ describe("buildHostMatcher (default topology)", () => {
   });
 });
 
-describe("ALLOW_PRIVATE_LAN=0 (loopback-only lockdown)", () => {
-  const m = buildHostMatcher({ ALLOW_PRIVATE_LAN: "0" });
+describe("ALLOW_PRIVATE_LAN=0 while listening on the network", () => {
+  const m = buildHostMatcher({ ALLOW_PRIVATE_LAN: "0" }, "0.0.0.0");
 
-  it("still allows loopback + mDNS", () => {
+  it("still allows loopback", () => {
     expect(m.test("localhost")).toBe(true);
     expect(m.test("127.0.0.1")).toBe(true);
-    expect(m.test("skylight.local")).toBe(true);
   });
 
-  it("closes the LAN window", () => {
+  it("closes the LAN window, .local names included", () => {
     expect(m.test("192.168.1.42")).toBe(false);
     expect(m.test("10.0.0.5")).toBe(false);
     expect(m.test("[fd00::1]")).toBe(false);
+    expect(m.test("skylight.local")).toBe(false);
+  });
+});
+
+describe("listensOnLoopbackOnly", () => {
+  it("is true for addresses only this computer can reach", () => {
+    for (const h of ["127.0.0.1", "127.0.0.2", "localhost", "::1", "[::1]"]) {
+      expect(listensOnLoopbackOnly(h), h).toBe(true);
+    }
+  });
+
+  it("is false for wildcards, LAN addresses and other names", () => {
+    for (const h of ["0.0.0.0", "::", "192.168.1.5", "skylight.local", ""]) {
+      expect(listensOnLoopbackOnly(h), h).toBe(false);
+    }
   });
 });
 
 describe("ALLOWED_HOSTS extras", () => {
-  const m = buildHostMatcher({ ALLOWED_HOSTS: "skylight.example.com, *.trycloudflare.com" });
+  const m = buildHostMatcher({ ALLOWED_HOSTS: "skylight.example.com, *.trycloudflare.com" }, "127.0.0.1");
 
   it("allows exact + wildcard extras", () => {
     expect(m.test("skylight.example.com")).toBe(true);

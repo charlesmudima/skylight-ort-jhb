@@ -1,11 +1,16 @@
 // Host / Origin allowlist shared by the server and the tracker: the HTTP
 // DNS-rebinding gate, the cross-site write gate and the WebSocket upgrades.
 //
-// Defaults are tuned for Skylight's documented topology:
-//   - localhost / 127.0.0.1 / [::1]  (developer machine)
-//   - RFC1918 LAN IPs                (phone control panel on home Wi-Fi)
-//   - IPv6 unique-local + link-local (LAN over IPv6)
+// Always allowed: localhost / 127.0.0.0/8 / [::1].
+// Allowed only while Skylight listens beyond loopback (HOST=0.0.0.0, the
+// phone-on-Wi-Fi opt-in), or when ALLOW_PRIVATE_LAN=1 says so:
+//   - RFC1918 LAN IPs, IPv4 link-local
+//   - IPv6 unique-local + link-local
 //   - *.local                        (mDNS, e.g. skylight.local)
+// On loopback no other device can be the page's server, so a LAN or .local
+// Origin can only be some other device's page open in this computer's browser.
+// Browsers do not all send Sec-Fetch-Site on WebSocket upgrades, so the
+// address list is the only thing that refuses such a page there.
 //
 // Operators that expose Skylight on a public hostname can add it via the
 // ALLOWED_HOSTS env var (comma-separated). Hostnames are matched
@@ -86,21 +91,33 @@ function matchExtra(host: string, extras: string[]): boolean {
   return false;
 }
 
-export function buildHostMatcher(env: NodeJS.ProcessEnv = process.env): HostMatcher {
+/** True when a server bound to `listenHost` accepts connections from this
+ *  computer only. Wildcards ("0.0.0.0", "::"), LAN addresses and names other
+ *  than localhost all open it to the network. */
+export function listensOnLoopbackOnly(listenHost: string): boolean {
+  const h = listenHost.trim().replace(/^\[(.*)\]$/, "$1").toLowerCase();
+  return h === "localhost" || isLoopbackV4(h) || LOOPBACK_V6.test(h);
+}
+
+/** `listenHost` is the address the caller's socket is bound to. */
+export function buildHostMatcher(env: NodeJS.ProcessEnv, listenHost: string): HostMatcher {
   const extras = (env.ALLOWED_HOSTS ?? "")
     .split(",")
     .map((s) => s.trim().toLowerCase())
     .filter(Boolean);
 
-  const allowPrivateLan = (env.ALLOW_PRIVATE_LAN ?? "1") !== "0";
+  const allowPrivateLan =
+    env.ALLOW_PRIVATE_LAN === undefined || env.ALLOW_PRIVATE_LAN === ""
+      ? !listensOnLoopbackOnly(listenHost)
+      : env.ALLOW_PRIVATE_LAN !== "0";
 
   function testHostname(host: string): boolean {
     const h = host.toLowerCase();
     if (h === "localhost") return true;
     if (isLoopbackV4(h)) return true;
     if (LOOPBACK_V6.test(h)) return true;
-    if (MDNS.test(h)) return true;
     if (allowPrivateLan) {
+      if (MDNS.test(h)) return true;
       if (isPrivateOrLoopbackV4(h)) return true;
       if (ULA_V6.test(h)) return true;
       if (LINK_LOCAL_V6.test(h)) return true;
@@ -116,11 +133,9 @@ export function buildHostMatcher(env: NodeJS.ProcessEnv = process.env): HostMatc
       return testHostname(host);
     },
     describe(): string {
-      const parts = [
-        "localhost / 127.0.0.0/8 / [::1]",
-        "*.local (mDNS)",
-      ];
+      const parts = ["localhost / 127.0.0.0/8 / [::1]"];
       if (allowPrivateLan) {
+        parts.push("*.local (mDNS)");
         parts.push("RFC1918 (10/8, 172.16/12, 192.168/16, 169.254/16)");
         parts.push("IPv6 ULA (fc00::/7) + link-local (fe80::/10)");
       }
@@ -146,7 +161,8 @@ export function isOriginAllowed(matcher: HostMatcher, origin: string | undefined
 /** Gate for requests that change state, WebSocket upgrades included since a
  *  socket carries writes. Sec-Fetch-Site catches a page on an allowlisted
  *  address (say another LAN device) reaching this one. Not every browser sends
- *  it on a WebSocket upgrade (Edge 159 does not), where only Origin is left. */
+ *  it on a WebSocket upgrade (Edge 159 does not), where only Origin is left:
+ *  with the LAN opted in, such a page still gets a socket. */
 export function isWriteAllowed(matcher: HostMatcher, headers: IncomingHttpHeaders): boolean {
   return headers["sec-fetch-site"] !== "cross-site" && isOriginAllowed(matcher, headers.origin);
 }
