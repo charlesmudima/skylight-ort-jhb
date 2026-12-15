@@ -145,7 +145,8 @@ export function isOriginAllowed(matcher: HostMatcher, origin: string | undefined
 
 /** Gate for requests that change state, WebSocket upgrades included since a
  *  socket carries writes. Sec-Fetch-Site catches a page on an allowlisted
- *  address (say another LAN device) reaching this one. */
+ *  address (say another LAN device) reaching this one. Not every browser sends
+ *  it on a WebSocket upgrade (Edge 159 does not), where only Origin is left. */
 export function isWriteAllowed(matcher: HostMatcher, headers: IncomingHttpHeaders): boolean {
   return headers["sec-fetch-site"] !== "cross-site" && isOriginAllowed(matcher, headers.origin);
 }

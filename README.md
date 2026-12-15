@@ -395,7 +395,10 @@ Whatever the server listens on, the server and tracker also check who is asking:
   LAN addresses (`10/8`, `172.16/12`, `192.168/16`, `169.254/16`, IPv6 ULA + link-local).
   Add any other name you use with `ALLOWED_HOSTS`, for example
   `ALLOWED_HOSTS=skylight.mydomain.com`;
-- a write that the browser marks as coming from another site is refused;
+- a write that the browser marks as coming from another site is refused. Browsers do not
+  all mark WebSockets, so a page served from a private LAN address or a `*.local` name can
+  still change settings through one. `ALLOW_PRIVATE_LAN=0` refuses pages on LAN addresses,
+  which also ends phone access by IP address;
 - the server's `POST` endpoints take only `content-type: application/json`, including
   `/api/config/reset`:
 
