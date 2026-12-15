@@ -1,13 +1,13 @@
 # Skylight telemetry (Cloudflare Worker)
 
-Receives a once-a-day anonymous ping from every Skylight server and page views
+Receives a once-a-day anonymous ping from Skylight servers that switch it on, and page views
 from skylightceiling.com, stores them in D1, and serves a stats page.
 
 What a ping contains: a random install id (generated on the Pi), the Skylight
 version, `radio` or `api`, CPU architecture, Pi model, and the country Cloudflare
 derives from the connection. No coordinates, no IP is stored, no cookies.
-Turn it off on the Pi from the phone page (System → Anonymous usage ping) or
-with `SKYLIGHT_TELEMETRY=0` in the service environment.
+The ping is off unless switched on in the control panel (System → Anonymous usage ping);
+`SKYLIGHT_TELEMETRY=0` in the service environment keeps it off.
 
 ```
 npx wrangler d1 execute skylight-telemetry --remote --file schema.sql   # once
