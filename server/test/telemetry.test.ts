@@ -1,6 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_CONFIG, mergeConfig, type Config } from "@shared/index.js";
-import { applyReply, buildPing, ensureInstallId, type TelemetryStore } from "../src/telemetry.js";
+import { buildPing, ensureInstallId, startTelemetry, type TelemetryStore } from "../src/telemetry.js";
 
 function fakeStore(initial: Partial<Config> = {}): TelemetryStore & { patches: Partial<Config>[] } {
   let cfg = mergeConfig(DEFAULT_CONFIG, initial);
@@ -16,7 +16,30 @@ function fakeStore(initial: Partial<Config> = {}): TelemetryStore & { patches: P
   };
 }
 
+const FIRST_PING_MS = 90_000;
+const DAY_MS = 24 * 3600_000;
+
+/** Start the ping against a stand-in service that offers a new feed address. */
+function run(on: boolean) {
+  const fetch = vi.fn(async () => ({
+    ok: true,
+    json: async () => ({ apiUrl: "https://example.org/v9/{lat}/{lon}/{r}", notice: "moved" }),
+  }));
+  vi.stubGlobal("fetch", fetch);
+  const store = fakeStore(on ? { telemetry: true } : {});
+  const lines: string[] = [];
+  const stop = startTelemetry({ store, source: "api", log: (l) => lines.push(l) });
+  return { fetch, store, lines, stop };
+}
+
 describe("telemetry ping", () => {
+  // Only the schedule is faked: the ping still shells out to git for its version.
+  beforeEach(() => vi.useFakeTimers({ toFake: ["setTimeout", "setInterval", "clearTimeout", "clearInterval"] }));
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
   it("contains only the agreed fields and never a location", () => {
     const ping = buildPing("11111111-2222-4333-8444-555555555555", "abc1234", "radio", "Raspberry Pi 5 Model B Rev 1.1");
     expect(Object.keys(ping).sort()).toEqual(["arch", "id", "model", "source", "version"]);
@@ -32,24 +55,22 @@ describe("telemetry ping", () => {
     expect(store.patches).toHaveLength(1);
   });
 
-  it("adopts a remote aggregator URL only while the shipped default is in use", () => {
-    const store = fakeStore();
-    const remote = "https://example.org/v9/{lat}/{lon}/{r}";
-    expect(applyReply(store, { apiUrl: remote })).toMatch(/updated/);
-    expect(store.get().apiUrl).toBe(remote);
-    // A second, different remote URL is ignored: the install no longer uses the default.
-    expect(applyReply(store, { apiUrl: "https://other.example/{lat}/{lon}/{r}" })).toBeNull();
-    expect(store.get().apiUrl).toBe(remote);
+  // Approved localhost lock-down: the ping is opt-in and its reply is inert.
+  it("sends nothing and makes no install id until the ping is switched on", async () => {
+    const { fetch, store, stop } = run(false);
+    await vi.advanceTimersByTimeAsync(DAY_MS);
+    stop();
+    expect(fetch).not.toHaveBeenCalled();
+    expect(store.patches).toHaveLength(0);
   });
 
-  it("ignores a customised install, non-https values and junk", () => {
-    const custom = fakeStore({ apiUrl: "https://mine.example/{lat}/{lon}/{r}" });
-    expect(applyReply(custom, { apiUrl: "https://example.org/{lat}/{lon}/{r}" })).toBeNull();
-    const fresh = fakeStore();
-    expect(applyReply(fresh, { apiUrl: "http://plain.example/{lat}/{lon}/{r}" })).toBeNull();
-    expect(applyReply(fresh, { apiUrl: "https://no-placeholders.example/" })).toBeNull();
-    expect(applyReply(fresh, { apiUrl: DEFAULT_CONFIG.apiUrl })).toBeNull();
-    expect(applyReply(fresh, {})).toBeNull();
-    expect(fresh.patches).toHaveLength(0);
+  it("leaves the feed address alone when a reply offers another one", async () => {
+    const { fetch, store, lines, stop } = run(true);
+    await vi.advanceTimersByTimeAsync(FIRST_PING_MS);
+    // The notice is logged after the reply was handled.
+    await vi.waitFor(() => expect(lines).toContain("notice: moved"));
+    stop();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(store.get().apiUrl).toBe(DEFAULT_CONFIG.apiUrl);
   });
 });

@@ -501,7 +501,7 @@ export const DEFAULT_CONFIG: Config = {
   radioUrl: "http://localhost:8080/data/aircraft.json",
   apiUrl: "https://opendata.adsb.fi/api/v3/lat/{lat}/lon/{lon}/dist/{r}",
 
-  telemetry: true,
+  telemetry: false,
   installId: "",
 
   rotationDeg: 0,

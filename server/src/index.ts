@@ -1,6 +1,6 @@
 // Entry point. Wires the config store, data poller, WebSocket hub, REST API,
-// and (in production) serves the built web app. Binds 0.0.0.0 so the control
-// panel is reachable from your phone on the LAN.
+// and (in production) serves the built web app. Binds loopback unless HOST says
+// otherwise: there is no password, so reaching it from the network is opt-in.
 
 import { createServer } from "node:http";
 import { fileURLToPath } from "node:url";
@@ -16,17 +16,18 @@ import { Hub } from "./hub.js";
 import { TleStore } from "./tle.js";
 import { SatCatStore } from "./satcat.js";
 import { resolveLocation } from "./geocode.js";
-import { buildHostMatcher, originHostname } from "./allowed-hosts.js";
+import { buildHostMatcher, isOriginAllowed, isWriteAllowed } from "./allowed-hosts.js";
 import { GroundPoller } from "./ground.js";
 import { lookupAirport, lookupCity } from "./airports.js";
 import { lookupAirlineByCallsign } from "./airlines.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const DATA_DIR = resolve(__dirname, "../data");
+// Overridable so a test can start a server without touching the real settings.
+const DATA_DIR = process.env.SKYLIGHT_DATA_DIR ?? resolve(__dirname, "../data");
 const WEB_DIST = resolve(__dirname, "../../web/dist");
 
 const PORT = Number(process.env.PORT ?? 3000);
-const HOST = process.env.HOST ?? "0.0.0.0";
+const HOST = process.env.HOST ?? "127.0.0.1";
 const SOURCE = (process.env.DATA_SOURCE as DataSource) ?? "api";
 const RADIO_URL =
   process.env.AIRCRAFT_JSON_URL ?? "http://localhost:8080/data/aircraft.json";
@@ -106,7 +107,29 @@ async function main(): Promise<void> {
     next();
   });
 
+  // Any web page the user visits can aim a form at this server, so writes are
+  // refused unless they come from an allowed page (or from no browser at all).
+  app.use((req, res, next) => {
+    const reads = req.method === "GET" || req.method === "HEAD" || req.method === "OPTIONS";
+    if (!reads && !isWriteAllowed(hostMatcher, req.headers)) {
+      res.status(403).type("text/plain").send("Forbidden: cross-site request.\n");
+      return;
+    }
+    next();
+  });
+
   app.use(express.json());
+
+  // A form cannot send JSON, and a cross-origin script that tries needs a
+  // preflight this server never grants.
+  const requireJson: express.RequestHandler = (req, res, next) => {
+    const type = req.headers["content-type"]?.split(";")[0].trim().toLowerCase();
+    if (type !== "application/json") {
+      res.status(415).json({ error: "content-type must be application/json" });
+      return;
+    }
+    next();
+  };
 
   const server = createServer(app);
   const hub = new Hub(server, {
@@ -114,13 +137,7 @@ async function main(): Promise<void> {
     getSnapshot: () => poller.getSnapshot(),
     getStatus: () => poller.getStatus(),
     getGround: () => ground.getSnapshot(),
-    isOriginAllowed: (origin) => {
-      // No Origin header: not a browser (curl/scripts). Allow — the WS
-      // hijack risk is browser-only.
-      if (!origin) return true;
-      const host = originHostname(origin);
-      return host !== null && hostMatcher.test(host);
-    },
+    isOriginAllowed: (origin) => isOriginAllowed(hostMatcher, origin),
   });
 
   // Everything that calls the aggregator shares its rate limit, so it shares
@@ -151,7 +168,7 @@ async function main(): Promise<void> {
   // --- REST API (handy for debugging + non-WS clients) ---
   app.get("/api/health", (_req, res) => res.json({ ok: true }));
   app.get("/api/config", (_req, res) => res.json(store.get()));
-  app.post("/api/config", (req, res) => {
+  app.post("/api/config", requireJson, (req, res) => {
     try {
       res.json(store.patch(req.body));
     } catch (err) {
@@ -161,7 +178,7 @@ async function main(): Promise<void> {
       throw err;
     }
   });
-  app.post("/api/config/reset", (_req, res) => res.json(store.reset()));
+  app.post("/api/config/reset", requireJson, (_req, res) => res.json(store.reset()));
   app.get("/api/aircraft", (_req, res) => res.json(poller.getSnapshot()));
   app.get("/api/status", (_req, res) => res.json(poller.getStatus()));
   app.get("/api/tle", async (_req, res) => res.json(await tleStore.get()));
@@ -188,7 +205,7 @@ async function main(): Promise<void> {
       res.json({ name: null });
     }
   });
-  app.post("/api/source", (req, res) => {
+  app.post("/api/source", requireJson, (req, res) => {
     const s = req.body?.source;
     if (s !== "radio" && s !== "api") {
       return res.status(400).json({ error: "source must be 'radio' or 'api'" });
@@ -248,7 +265,8 @@ async function main(): Promise<void> {
     console.log(
       `[server] data source: ${SOURCE} (${SOURCE === "radio" ? cfg.radioUrl : cfg.apiUrl})`,
     );
-    console.log(`[server] control panel: http://<this-host>:${PORT}/control`);
+    const shown = HOST === "0.0.0.0" ? "<this-host>" : HOST;
+    console.log(`[server] control panel: http://${shown}:${PORT}/control`);
     console.log(`[server] host allowlist: ${hostMatcher.describe()}`);
     startTelemetry({
       store,

@@ -21,8 +21,8 @@ import { PassUploader } from "./passes/uploader.js";
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
 const PORT = Number(process.env.TRACKER_PORT ?? 3001);
-const HOST = process.env.TRACKER_HOST ?? "0.0.0.0";
-const SERVER_WS = process.env.SERVER_WS ?? "ws://localhost:3000/ws";
+const HOST = process.env.TRACKER_HOST ?? "127.0.0.1";
+const SERVER_WS = process.env.SERVER_WS ?? "ws://127.0.0.1:3000/ws";
 const REPLAY = process.env.TRACKER_REPLAY;
 const SESSIONS_DIR = resolve(__dirname, "../data/sessions");
 const RECORDINGS_DIR = resolve(__dirname, "../data/recordings");
@@ -160,6 +160,10 @@ async function main(): Promise<void> {
   // Single upgrade router: two `ws` servers attached to the same HTTP server
   // 400-reject each other's paths, so dispatch manually.
   hub.server.on("upgrade", (req, socket, head) => {
+    if (!hub.allowsUpgrade(req)) {
+      socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
+      return;
+    }
     const path = (req.url ?? "").split("?")[0];
     if (path === "/tracker-ws") hub.handleUpgrade(req, socket, head);
     else if (path === "/video-ws") mse.handleUpgrade(req, socket, head);

@@ -10,6 +10,11 @@ import {
   type TrackerClientMessage,
   type TrackerServerMessage,
 } from "@shared/index.js";
+import {
+  buildHostMatcher,
+  isOriginAllowed,
+  isWriteAllowed,
+} from "../../server/src/allowed-hosts.js";
 import type { ControlLoop } from "./loop.js";
 import type { Recorder } from "./record.js";
 import type { Upstream } from "./upstream.js";
@@ -23,6 +28,7 @@ export class TrackerHub {
   private wss: WebSocketServer;
   private clients = new Set<WebSocket>();
   private stateTimer: ReturnType<typeof setInterval> | null = null;
+  private hosts = buildHostMatcher(process.env);
 
   constructor(
     private loop: ControlLoop,
@@ -32,6 +38,19 @@ export class TrackerHub {
     private videoRec: VideoRecorder,
   ) {
     const app = express();
+    app.use((req, res, next) => {
+      const reads = req.method === "GET" || req.method === "HEAD" || req.method === "OPTIONS";
+      const allowed =
+        this.hosts.test(req.headers.host) &&
+        (reads
+          ? isOriginAllowed(this.hosts, req.headers.origin)
+          : isWriteAllowed(this.hosts, req.headers));
+      if (!allowed) {
+        res.status(403).type("text/plain").send("Forbidden: host or origin not in allowlist.\n");
+        return;
+      }
+      next();
+    });
     // The debug UI is served from :3000 but talks to this tracker on :3001 of
     // the SAME host, so its fetch()es are cross-origin. Allow cross-port reads
     // from the same hostname (covers prod :3000, dev :5173, and LAN-IP access)
@@ -92,6 +111,12 @@ export class TrackerHub {
     // {server, path} 400-reject each other's upgrades).
     this.wss = new WebSocketServer({ noServer: true });
     this.wss.on("connection", (ws) => this.onConnect(ws));
+  }
+
+  /** WebSockets skip both CORS and the express middleware, so the upgrade
+   *  router has to ask before handing a socket to either endpoint. */
+  allowsUpgrade(req: import("node:http").IncomingMessage): boolean {
+    return this.hosts.test(req.headers.host) && isOriginAllowed(this.hosts, req.headers.origin);
   }
 
   handleUpgrade(req: import("node:http").IncomingMessage, socket: import("node:stream").Duplex, head: Buffer): void {
