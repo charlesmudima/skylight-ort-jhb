@@ -3,8 +3,9 @@ import react from "@vitejs/plugin-react";
 import { resolve } from "node:path";
 
 const SHARED = resolve(__dirname, "../shared/src");
-const SERVER = process.env.SERVER_URL ?? "http://localhost:3000";
-const TRACKER = process.env.TRACKER_URL ?? "http://localhost:3001";
+// Server and tracker listen on IPv4 loopback, so name it rather than "localhost".
+const SERVER = process.env.SERVER_URL ?? "http://127.0.0.1:3000";
+const TRACKER = process.env.TRACKER_URL ?? "http://127.0.0.1:3001";
 
 export default defineConfig({
   plugins: [react()],
@@ -12,7 +13,8 @@ export default defineConfig({
     alias: { "@shared": SHARED },
   },
   server: {
-    host: true, // expose dev server on LAN too
+    // HOST=0.0.0.0 opens the dev server to the LAN, as it does the server.
+    host: process.env.HOST ?? "127.0.0.1",
     fs: { allow: [resolve(__dirname, ".."), SHARED] },
     proxy: {
       // tracker first: more specific prefixes win over the bare /api below

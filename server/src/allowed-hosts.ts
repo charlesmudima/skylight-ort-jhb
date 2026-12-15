@@ -1,5 +1,5 @@
-// Host / Origin allowlist used by both the REST middleware (DNS-rebinding gate)
-// and the WebSocket verifyClient (cross-site WS hijack gate).
+// Host / Origin allowlist shared by the server and the tracker: the HTTP
+// DNS-rebinding gate, the cross-site write gate and the WebSocket upgrades.
 //
 // Defaults are tuned for Skylight's documented topology:
 //   - localhost / 127.0.0.1 / [::1]  (developer machine)
@@ -10,6 +10,8 @@
 // Operators that expose Skylight on a public hostname can add it via the
 // ALLOWED_HOSTS env var (comma-separated). Hostnames are matched
 // case-insensitively; a leading "*." marks a single-level wildcard.
+
+import type { IncomingHttpHeaders } from "node:http";
 
 export interface HostMatcher {
   test(host: string | undefined): boolean;
@@ -131,6 +133,22 @@ export function buildHostMatcher(env: NodeJS.ProcessEnv = process.env): HostMatc
 export function originHostname(origin: string | undefined): string | null {
   if (!origin) return null;
   return hostnameFromOrigin(origin);
+}
+
+/** A missing Origin is a script or curl, not a browser: cross-site attacks
+ *  need a browser, and browsers send Origin on every write and WebSocket. */
+export function isOriginAllowed(matcher: HostMatcher, origin: string | undefined): boolean {
+  if (!origin) return true;
+  const host = originHostname(origin);
+  return host !== null && matcher.test(host);
+}
+
+/** Gate for requests that change state, WebSocket upgrades included since a
+ *  socket carries writes. Sec-Fetch-Site catches a page on an allowlisted
+ *  address (say another LAN device) reaching this one. Not every browser sends
+ *  it on a WebSocket upgrade (Edge 159 does not), where only Origin is left. */
+export function isWriteAllowed(matcher: HostMatcher, headers: IncomingHttpHeaders): boolean {
+  return headers["sec-fetch-site"] !== "cross-site" && isOriginAllowed(matcher, headers.origin);
 }
 
 export { stripPort };

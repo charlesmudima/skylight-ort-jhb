@@ -30,7 +30,7 @@ aircraft (and stars) are lit.
 
 It also draws the **real sky** behind the planes - sun, moon, bright stars and
 constellations, and live **satellites including the ISS** - all at their true positions
-for your location and time. Tune everything from your phone.
+for your location and time. Tune everything from the control panel.
 
 > **This fork is set up for O.R. Tambo International (FAOR, JNB), Johannesburg, and is
 > run on localhost.** It works anywhere - set your location in the control panel and
@@ -52,23 +52,12 @@ npm install -g pnpm@10.28.2
 git clone https://github.com/charlesmudima/skylight-ort-jhb.git
 cd skylight-ort-jhb
 pnpm install
-$env:HOST = "127.0.0.1"; $env:TRACKER_HOST = "127.0.0.1"
-pnpm dev:server                  # first window
-```
-
-The server and tracker listen on every network interface unless told otherwise, and the
-web dev server does too unless given `--host`. Run the other two in their own windows:
-
-```powershell
-$env:TRACKER_HOST = "127.0.0.1"; pnpm dev:tracker
-```
-
-```powershell
-pnpm -F web dev --host 127.0.0.1
+pnpm dev                         # server, web pages and tracker
 ```
 
 Then open http://127.0.0.1:5173/ (display), `/control.html` (settings) and `/tv.html`
-(TV dashboard). No radio is needed: the server reads the free adsb.fi feed.
+(TV dashboard). No radio is needed: the server reads the free adsb.fi feed. All three
+listen on this computer only - see [Network access](#network-access) to use a phone.
 
 ### Coverage around Johannesburg
 
@@ -95,7 +84,8 @@ into the climb. A receiver of your own would see them.
   **naked-eye planets**, and **satellites / ISS** computed from TLEs. Scrub time
   forward/back from your phone, or jump straight to the next ISS pass.
 - **Phone control panel** - every setting (rotation, theme, palette, filters, sky
-  toggles, …) is live-tunable over your LAN and persists across reboots.
+  toggles, …) is live-tunable and persists across reboots. Using it from a phone is
+  [opt-in](#network-access).
 - **Optional sky camera** - point a PTZ camera (VISCA-over-IP + RTSP) at the sky and
   Skylight **automatically films the planes it's projecting**: ADS-B-driven pointing
   with latency-compensated lead prediction, a hybrid vision system that locks the plane
@@ -168,7 +158,7 @@ pnpm dev
 ```
 
 - **Display:** http://localhost:5173/
-- **Control panel:** http://localhost:5173/control.html (or from your phone: `http://<your-ip>:5173/control.html`)
+- **Control panel:** http://localhost:5173/control.html (from a phone, see [Network access](#network-access))
 - **Camera tracker debug UI:** http://localhost:5173/tracker.html - runs against a
   built-in **camera simulator**, so the whole pointing pipeline (target selection,
   prediction, zoom, calibration) works with zero hardware.
@@ -222,7 +212,18 @@ run the server + display in a container:
 
 ```bash
 docker compose up -d --build
-# display:  http://<host>:3000/      ·  phone panel: http://<host>:3000/control
+# display:  http://127.0.0.1:3000/   ·  settings: http://127.0.0.1:3000/control
+```
+
+The port is published on this computer only, the server runs as the unprivileged `node`
+user, and the container does not restart by itself: start it again with
+`docker compose up -d`. To open it to your network, see [Network access](#network-access).
+
+A `skylight-data` volume created by an earlier image, which ran as root, is not writable by
+the `node` user, so settings would not save. Hand it over once:
+
+```bash
+docker compose run --rm --user root skylight chown -R node:node /app/server/data
 ```
 
 Out of the box it uses the free **adsb.fi** API, so it runs with **no radio**.
@@ -239,8 +240,7 @@ environment:
 
 Config and the route/TLE caches persist in the `skylight-data` volume. The image is the
 **server + display only** - the optional sky-camera tracker (which wants direct camera +
-GPU access) is not containerized. If you reach the server over a custom hostname or a
-tunnel rather than a LAN IP / `*.local`, add it to `ALLOWED_HOSTS` (see below).
+GPU access) is not containerized.
 
 > **Reaching a decoder in another container:** the fetch happens **from inside the
 > Skylight container**, so `localhost` won't work and a sibling container's name only
@@ -359,27 +359,55 @@ do - it's also how you keep access if they move to keyed APIs.
 | `AIRCRAFT_JSON_URL` | `http://localhost:8080/data/aircraft.json` | dump1090 feed |
 | `API_URL` | `https://opendata.adsb.fi/api/v3/lat/{lat}/lon/{lon}/dist/{r}` | Aggregator for the `api` source. First-run default only - the control panel's **API URL** wins once set. See [Aggregators](#aggregators). |
 | `SUPPLEMENT_API` | `1` | When on radio, merge the API too (keeps landing aircraft alive) |
-| `PORT` / `HOST` | `3000` / `0.0.0.0` | HTTP + WebSocket |
-| `ALLOWED_HOSTS` | *(empty)* | Extra Host/Origin allowlist entries, comma-separated. Wildcards: `*.example.com`. Loopback, RFC1918 LAN, IPv6 ULA / link-local, and `*.local` are allowed by default. |
-| `ALLOW_PRIVATE_LAN` | `1` | Set `0` to lock the server to loopback + mDNS only (no LAN phone control) |
+| `PORT` / `HOST` | `3000` / `127.0.0.1` | HTTP + WebSocket. `HOST` also sets where the web dev server listens. |
+| `TRACKER_PORT` / `TRACKER_HOST` | `3001` / `127.0.0.1` | The camera tracker's HTTP + WebSocket |
+| `ALLOWED_HOSTS` | *(empty)* | Extra Host/Origin allowlist entries for the server and tracker, comma-separated. Wildcards: `*.example.com`. Loopback, RFC1918 LAN, IPv6 ULA / link-local, and `*.local` are allowed by default. |
+| `ALLOW_PRIVATE_LAN` | `1` | Set `0` to refuse private LAN addresses as well, leaving loopback, mDNS and `ALLOWED_HOSTS` |
 | `GEOCODE_USER_AGENT` | *(skylight default)* | User-Agent sent to Nominatim for location search |
 
-### Exposing Skylight on a custom hostname
+### Network access
 
-Skylight binds `0.0.0.0` so the phone control panel works on your home Wi-Fi.
-To stop browsers on other origins from talking to the server (e.g. a tab on
-`evil.com` opening a WebSocket to your Pi over DNS rebinding), every request
-is rejected unless its `Host` header (and a WebSocket's `Origin` header)
-matches the allowlist.
+Skylight has **no password**: anyone who can reach it can change its settings. So the
+server, the tracker and the web dev server listen on `127.0.0.1` - this computer only -
+unless you say otherwise.
 
-The defaults cover the documented topology - `localhost`, `127.0.0.1`,
-`[::1]`, `*.local`, and private LAN ranges (`10/8`, `192.168/16`,
-`172.16/12`, IPv6 ULA + link-local). If you publish Skylight on a public
-hostname or a tunnel, add it:
+To use a phone or another device on your home Wi-Fi, opt in, and only on a network you
+trust:
+
+```powershell
+$env:HOST = "0.0.0.0"            # server and web pages
+$env:TRACKER_HOST = "0.0.0.0"    # only if you want the camera tracker too
+pnpm dev
+```
 
 ```bash
-ALLOWED_HOSTS=skylight.mydomain.com,*.trycloudflare.com pnpm dev
+HOST=0.0.0.0 TRACKER_HOST=0.0.0.0 pnpm dev
 ```
+
+Then open `http://<this-computer's-IP>:5173/control.html`. For Docker, change the port in
+`compose.yaml` to `"3000:3000"` and use port 3000. Windows may ask you to allow Node.js or
+Docker through the firewall.
+
+Whatever the server listens on, the server and tracker also check who is asking:
+
+- the `Host` header, and the `Origin` header of writes and WebSockets, must be on the
+  allowlist. By default that is `localhost`, `127.0.0.1`, `[::1]`, `*.local` and private
+  LAN addresses (`10/8`, `172.16/12`, `192.168/16`, `169.254/16`, IPv6 ULA + link-local).
+  Add any other name you use with `ALLOWED_HOSTS`, for example
+  `ALLOWED_HOSTS=skylight.mydomain.com`;
+- a write that the browser marks as coming from another site is refused. Browsers do not
+  all mark WebSockets, so a page served from a private LAN address or a `*.local` name can
+  still change settings through one. `ALLOW_PRIVATE_LAN=0` refuses pages on LAN addresses,
+  which also ends phone access by IP address;
+- the server's `POST` endpoints take only `content-type: application/json`, including
+  `/api/config/reset`:
+
+```bash
+curl -X POST -H "content-type: application/json" http://127.0.0.1:3000/api/config/reset
+```
+
+These checks stop other web pages from driving Skylight through your browser. They are not
+a sign-in, so do not publish it on the internet without one in front.
 
 ## Architecture
 
@@ -468,14 +496,15 @@ Turn the updater off on a Pi with `sudo systemctl disable --now skylight-update.
 
 Skylight only listens to aircraft; it never transmits on the radio. It talks to
 the internet for the free feed (which receives your configured location), map
-search, flight routes, satellite elements and airport data. Once a day it also
-sends an **anonymous usage ping** to `telemetry.skylightceiling.com`: a random
-install id, the version, `radio` or `api`, the CPU architecture and Pi model.
-No location, no IP is stored. It exists so the project knows roughly how many
-ceilings are out there. Turn it off in `/control` → **System** → *Anonymous
-usage ping*, or with `SKYLIGHT_TELEMETRY=0` in the service environment. The
-ping's reply can carry a replacement aggregator URL, adopted only while you are
-still on the shipped default - the remote fix for a free feed closing down. The
+search, flight routes, satellite elements and airport data.
+
+The original project's **anonymous usage ping** to `telemetry.skylightceiling.com` is
+**off** here unless you turn it on in `/control` → **System** → *Anonymous usage ping*.
+When on, it sends once a day a random install id, the version, `radio` or `api`, the CPU
+architecture and Pi model - no location. A notice in the reply is written to the server log;
+nothing in the reply changes your settings. `SKYLIGHT_TELEMETRY=0` in the environment keeps
+it off whatever the panel says. A settings file saved by an earlier version keeps the ping
+on until you switch it off. The
 Worker lives in [`telemetry/`](telemetry/).
 
 ## Support

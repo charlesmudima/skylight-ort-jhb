@@ -1,17 +1,17 @@
-// Anonymous usage ping. Once a day the server tells telemetry.skylightceiling.com
-// "an install with this random id is alive: this version, radio or api, this
-// Pi model". Nothing about where it is. Off switch: the control panel
-// (System → Anonymous usage ping) or SKYLIGHT_TELEMETRY=0 in the environment.
+// Anonymous usage ping, off unless switched on in the control panel (System →
+// Anonymous usage ping). Once a day it tells telemetry.skylightceiling.com "an
+// install with this random id is alive: this version, radio or api, this Pi
+// model". Nothing about where it is. SKYLIGHT_TELEMETRY=0 in the environment
+// overrides the panel.
 //
-// The reply can carry remote defaults: an `apiUrl` is adopted only while the
-// install still uses the shipped aggregator URL (so a dead free feed can be
-// swapped without a code update), and a `notice` is logged.
+// Only a `notice` in the reply is used, and only logged: the ping service must
+// not be able to change where this install gets its aircraft.
 
 import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { arch } from "node:os";
-import { DEFAULT_CONFIG, type Config, type DataSource } from "@shared/index.js";
+import type { Config, DataSource } from "@shared/index.js";
 
 export const DEFAULT_TELEMETRY_URL = "https://telemetry.skylightceiling.com/ping";
 const FIRST_PING_MS = 90_000;
@@ -28,7 +28,6 @@ export interface Ping {
 export interface PingReply {
   ok?: boolean;
   latest?: string | null;
-  apiUrl?: string | null;
   notice?: string | null;
 }
 
@@ -41,22 +40,6 @@ export interface TelemetryStore {
 /** Pure: what gets sent. Kept separate so a test can assert the shape. */
 export function buildPing(id: string, version: string, source: DataSource, model: string | null): Ping {
   return { id, version, source, arch: arch(), model };
-}
-
-/** Pure: apply a reply's remote defaults. Returns a log line or null. */
-export function applyReply(store: TelemetryStore, reply: PingReply): string | null {
-  const url = reply.apiUrl;
-  if (
-    typeof url === "string" &&
-    url.startsWith("https://") &&
-    url.includes("{lat}") &&
-    url !== DEFAULT_CONFIG.apiUrl &&
-    store.get().apiUrl === DEFAULT_CONFIG.apiUrl
-  ) {
-    store.patch({ apiUrl: url });
-    return `aggregator URL updated from the shipped default to ${url}`;
-  }
-  return null;
 }
 
 /** Random id, created once and persisted with the rest of the config. */
@@ -105,12 +88,15 @@ export function startTelemetry(o: TelemetryOptions): () => void {
     return () => {};
   }
   const url = o.url || DEFAULT_TELEMETRY_URL;
-  const id = ensureInstallId(o.store);
-  log(`anonymous daily usage ping is on (id ${id.slice(0, 8)}…). Turn it off: control panel → System, or SKYLIGHT_TELEMETRY=0`);
+  log(
+    o.store.get().telemetry
+      ? "anonymous daily usage ping is on. Turn it off: control panel → System, or SKYLIGHT_TELEMETRY=0"
+      : "anonymous daily usage ping is off. Turn it on: control panel → System",
+  );
 
-  let warnedOff = false;
+  let warnedOff = !o.store.get().telemetry;
   const tick = async () => {
-    if (o.store.get().telemetry === false) {
+    if (!o.store.get().telemetry) {
       if (!warnedOff) log("off (control panel)");
       warnedOff = true;
       return;
@@ -118,7 +104,7 @@ export function startTelemetry(o: TelemetryOptions): () => void {
     warnedOff = false;
     try {
       const version = (await gitVersion(process.cwd())) ?? o.packageVersion ?? "unknown";
-      const ping = buildPing(id, version, o.source, await piModel());
+      const ping = buildPing(ensureInstallId(o.store), version, o.source, await piModel());
       const res = await fetch(url, {
         method: "POST",
         headers: { "content-type": "application/json", "user-agent": "skylight-server" },
@@ -127,8 +113,6 @@ export function startTelemetry(o: TelemetryOptions): () => void {
       });
       if (!res.ok) return log(`ping not accepted (HTTP ${res.status})`);
       const reply = (await res.json()) as PingReply;
-      const applied = applyReply(o.store, reply);
-      if (applied) log(applied);
       if (reply.notice) log(`notice: ${reply.notice}`);
     } catch (e) {
       log(`ping skipped (${(e as Error).message})`);

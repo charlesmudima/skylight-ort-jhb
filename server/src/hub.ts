@@ -2,7 +2,7 @@
 // broadcasts config / aircraft / status, and applies inbound config commands.
 
 import { WebSocketServer, WebSocket } from "ws";
-import type { Server } from "node:http";
+import type { IncomingHttpHeaders, Server } from "node:http";
 import type {
   ClientMessage,
   ServerMessage,
@@ -19,9 +19,9 @@ export interface HubDeps {
   getStatus: () => SourceStatus;
   /** Latest airport surface snapshot (null until the first successful poll). */
   getGround?: () => { at: number; aircraft: GroundAircraft[] } | null;
-  /** Browser Origin check — defends against cross-site WebSocket hijack.
-   *  Receives the raw Origin header value (undefined for non-browser clients). */
-  isOriginAllowed?: (origin: string | undefined) => boolean;
+  /** Defends against cross-site WebSocket hijack. Receives the upgrade
+   *  request's headers. */
+  isUpgradeAllowed?: (headers: IncomingHttpHeaders) => boolean;
 }
 
 export class Hub {
@@ -29,16 +29,17 @@ export class Hub {
   private clients = new Set<WebSocket>();
 
   constructor(server: Server, private deps: HubDeps) {
-    const allowOrigin = deps.isOriginAllowed ?? (() => true);
+    const allow = deps.isUpgradeAllowed ?? (() => true);
     this.wss = new WebSocketServer({
       server,
       path: "/ws",
       verifyClient: (info, cb) => {
+        // info.origin also covers the old protocol's sec-websocket-origin.
         const origin = info.origin || info.req.headers.origin;
-        if (allowOrigin(origin as string | undefined)) {
+        if (allow({ ...info.req.headers, origin })) {
           cb(true);
         } else {
-          cb(false, 403, "Forbidden: Origin not in allowlist");
+          cb(false, 403, "Forbidden: cross-site or unlisted Origin");
         }
       },
     });

@@ -11,7 +11,9 @@
 
 FROM node:22-bookworm-slim
 
-# pnpm via corepack (version pinned by package.json "packageManager").
+# pnpm via corepack (version pinned by package.json "packageManager"). Its cache
+# must sit outside root's home, or the node user would download pnpm at start.
+ENV COREPACK_HOME=/opt/corepack
 RUN corepack enable
 WORKDIR /app
 
@@ -28,6 +30,12 @@ RUN pnpm install --frozen-lockfile --filter server --filter web --filter shared
 COPY . .
 RUN pnpm -F web build
 
+# Run unprivileged; only the data folder needs to be writable. The chown has to
+# come before VOLUME, which discards later changes to that path.
+RUN mkdir -p server/data && chown node:node server/data
+USER node
+
+# All interfaces inside the container only; compose.yaml publishes to loopback.
 ENV HOST=0.0.0.0 PORT=3000 NODE_ENV=production
 EXPOSE 3000
 

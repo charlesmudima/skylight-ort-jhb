@@ -1,7 +1,7 @@
 # Skylight as a server-driven projector (issue #11).
 #
 #   docker compose up -d --build
-#   open http://<host>:3000/        (display)  ·  /control  (phone panel)
+#   open http://127.0.0.1:3000/     (display)  ·  /control  (settings)
 #
 # Out of the box this uses the free adsb.fi API so it runs with no radio. Set
 # API_URL to use a different aggregator (see the README's Aggregators table).
@@ -13,15 +13,18 @@ services:
   skylight:
     build: .
     image: skylight
-    restart: unless-stopped
+    # Starts only when you start it.
+    restart: "no"
     ports:
-      - "3000:3000"
+      # This computer only. There is no password: see the README before using
+      # "3000:3000" to open it to your network.
+      - "127.0.0.1:3000:3000"
     environment:
       DATA_SOURCE: api
       TZ: Africa/Johannesburg
       # DATA_SOURCE: radio
       # AIRCRAFT_JSON_URL: http://192.168.1.50:8080/data/aircraft.json
-      # Add your own hostname/tunnel if you expose this beyond the LAN:
+      # Add your own hostname/tunnel if you open this up beyond this computer:
       # ALLOWED_HOSTS: skylight.example.com
     volumes:
       # Persist config.json + route/TLE caches across restarts.
