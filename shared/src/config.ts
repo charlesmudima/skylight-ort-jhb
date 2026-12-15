@@ -382,11 +382,11 @@ export interface Config {
    *  down with it (#66). */
   apiUrl: string;
 
-  // --- usage ping (anonymous, opt-out) ---
+  // --- usage ping (anonymous, opt-in) ---
   /** Once a day, tell skylightceiling.com this install is alive: a random id,
    *  the version, radio|api, CPU arch and Pi model. Never a location. */
   telemetry: boolean;
-  /** The random id in that ping; generated on first run and kept here. */
+  /** The random id in that ping; made for the first ping sent and kept here. */
   installId: string;
 
   // --- calibration (tune against a real overhead pass) ---

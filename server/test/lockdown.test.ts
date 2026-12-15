@@ -1,4 +1,4 @@
-// Approved localhost lock-down: Skylight has no password, so by default only
+// Skylight has no password, so by default only
 // this computer reaches it, and a web page from elsewhere cannot write to it.
 // These start the real server and tracker and talk to them over the network.
 
@@ -15,6 +15,8 @@ import { DEFAULT_CONFIG, type Config } from "@shared/index.js";
 const ROOT = resolve(__dirname, "../..");
 const FOREIGN = "http://evil.example";
 const JSON_BODY = { "content-type": "application/json" };
+/** A page on another device: allowlisted by address, cross-site to this one. */
+const LAN_PAGE = { origin: "http://192.168.1.20", "sec-fetch-site": "cross-site" };
 /** This computer's address as another device on the network would dial it. */
 const LAN_IP = Object.values(networkInterfaces())
   .flat()
@@ -190,6 +192,24 @@ describe("server writes", () => {
   });
 });
 
+describe("server WebSocket", () => {
+  it("refuses a socket from another site, which could change or reset settings", async () => {
+    expect(await upgrade(server, "/ws", { origin: FOREIGN })).toBe(403);
+    expect(await upgrade(server, "/ws", LAN_PAGE)).toBe(403);
+  });
+
+  it("saves a setting sent by the control panel", async () => {
+    const ws = (await upgrade(server, "/ws", {
+      origin: `http://localhost:${server}`,
+      "sec-fetch-site": "same-origin",
+    })) as WebSocket;
+    expect(ws).toBeInstanceOf(WebSocket);
+    ws.send(JSON.stringify({ type: "patchConfig", patch: { locationName: "From the panel" } }));
+    await expect.poll(async () => (await savedConfig()).locationName).toBe("From the panel");
+    ws.close();
+  });
+});
+
 describe("tracker", () => {
   const page = "http://localhost:3000";
 
@@ -221,16 +241,18 @@ describe("tracker", () => {
     for (const path of ["/tracker-ws", "/video-ws"]) {
       expect(await upgrade(tracker, path, { origin: FOREIGN }), path).toBe(403);
       expect(await upgrade(tracker, path, { host: "evil.example" }), path).toBe(403);
+      expect(await upgrade(tracker, path, LAN_PAGE), path).toBe(403);
     }
   });
 
   it("saves a setting sent by a page on this computer", async () => {
     const before = DEFAULT_CONFIG.tracker.home.azDeg;
     const azDeg = before + 7;
-    const video = await upgrade(tracker, "/video-ws", { origin: page });
+    const headers = { origin: page, "sec-fetch-site": "same-site" };
+    const video = await upgrade(tracker, "/video-ws", headers);
     expect(video).toBeInstanceOf(WebSocket);
     (video as WebSocket).close();
-    const ws = (await upgrade(tracker, "/tracker-ws", { origin: page })) as WebSocket;
+    const ws = (await upgrade(tracker, "/tracker-ws", headers)) as WebSocket;
     expect(ws).toBeInstanceOf(WebSocket);
     ws.send(JSON.stringify({ type: "patchTracker", patch: { home: { azDeg } } }));
     // The tracker forwards the patch to the server, which owns the settings.

@@ -116,7 +116,7 @@ export class TrackerHub {
   /** WebSockets skip both CORS and the express middleware, so the upgrade
    *  router has to ask before handing a socket to either endpoint. */
   allowsUpgrade(req: import("node:http").IncomingMessage): boolean {
-    return this.hosts.test(req.headers.host) && isOriginAllowed(this.hosts, req.headers.origin);
+    return this.hosts.test(req.headers.host) && isWriteAllowed(this.hosts, req.headers);
   }
 
   handleUpgrade(req: import("node:http").IncomingMessage, socket: import("node:stream").Duplex, head: Buffer): void {

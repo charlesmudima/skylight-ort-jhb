@@ -16,6 +16,14 @@ function fakeStore(initial: Partial<Config> = {}): TelemetryStore & { patches: P
   };
 }
 
+// A tick asks git for the version and the Pi for its model. Both answer at once
+// here, so a tick reaches its fetch before the faked clock moves on.
+vi.mock("node:child_process", () => ({
+  execFile: (_cmd: string, _args: string[], _opts: object, done: (err: null, out: string) => void) =>
+    done(null, "78f7bd0\n"),
+}));
+vi.mock("node:fs/promises", () => ({ readFile: async () => "Raspberry Pi 5 Model B Rev 1.1\0" }));
+
 const FIRST_PING_MS = 90_000;
 const DAY_MS = 24 * 3600_000;
 
@@ -33,8 +41,7 @@ function run(on: boolean) {
 }
 
 describe("telemetry ping", () => {
-  // Only the schedule is faked: the ping still shells out to git for its version.
-  beforeEach(() => vi.useFakeTimers({ toFake: ["setTimeout", "setInterval", "clearTimeout", "clearInterval"] }));
+  beforeEach(() => vi.useFakeTimers());
   afterEach(() => {
     vi.useRealTimers();
     vi.unstubAllGlobals();
@@ -55,7 +62,6 @@ describe("telemetry ping", () => {
     expect(store.patches).toHaveLength(1);
   });
 
-  // Approved localhost lock-down: the ping is opt-in and its reply is inert.
   it("sends nothing and makes no install id until the ping is switched on", async () => {
     const { fetch, store, stop } = run(false);
     await vi.advanceTimersByTimeAsync(DAY_MS);
@@ -67,9 +73,9 @@ describe("telemetry ping", () => {
   it("leaves the feed address alone when a reply offers another one", async () => {
     const { fetch, store, lines, stop } = run(true);
     await vi.advanceTimersByTimeAsync(FIRST_PING_MS);
-    // The notice is logged after the reply was handled.
-    await vi.waitFor(() => expect(lines).toContain("notice: moved"));
     stop();
+    // The notice is logged after the reply was handled.
+    expect(lines).toContain("notice: moved");
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(store.get().apiUrl).toBe(DEFAULT_CONFIG.apiUrl);
   });

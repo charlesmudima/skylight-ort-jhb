@@ -16,7 +16,7 @@ import { Hub } from "./hub.js";
 import { TleStore } from "./tle.js";
 import { SatCatStore } from "./satcat.js";
 import { resolveLocation } from "./geocode.js";
-import { buildHostMatcher, isOriginAllowed, isWriteAllowed } from "./allowed-hosts.js";
+import { buildHostMatcher, isWriteAllowed } from "./allowed-hosts.js";
 import { GroundPoller } from "./ground.js";
 import { lookupAirport, lookupCity } from "./airports.js";
 import { lookupAirlineByCallsign } from "./airlines.js";
@@ -137,7 +137,7 @@ async function main(): Promise<void> {
     getSnapshot: () => poller.getSnapshot(),
     getStatus: () => poller.getStatus(),
     getGround: () => ground.getSnapshot(),
-    isOriginAllowed: (origin) => isOriginAllowed(hostMatcher, origin),
+    isUpgradeAllowed: (headers) => isWriteAllowed(hostMatcher, headers),
   });
 
   // Everything that calls the aggregator shares its rate limit, so it shares

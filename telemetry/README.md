@@ -16,7 +16,6 @@ npx wrangler deploy
 ```
 
 - `GET /stats?key=…` — HTML dashboard (or `&format=json`).
-- `PUT /settings` `{ "key": "apiUrl", "value": "https://…/{lat}/{lon}/{r}" }` — a
-  Skylight that still uses the shipped aggregator URL adopts this one on its
-  next ping (the remote fix for "the free feed closed"). Keys: `latest`,
-  `apiUrl`, `notice`.
+- `PUT /settings` `{ "key": "notice", "value": "…" }` — a Skylight with the ping on
+  writes it to its server log at its next ping. Keys: `latest`, `apiUrl`, `notice`;
+  this version of the server reads only `notice`.
