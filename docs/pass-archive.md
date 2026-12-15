@@ -307,7 +307,8 @@ backfill `passes/tools/geometry-backfill.ts`):
   update on a straight leg does not add up to a fake turn; steps > 45° are dropped.
   Positive net = clockwise = `right`.
 - `departure`: origin is the configured home airport (IATA or ICAO) **or** the aircraft is climbing
-  ≥ 800 fpm below 18,000 ft at CA (ADS-B `baroRateFpm`/`altFtAtCa`, else the
+  ≥ 800 fpm less than 18,000 ft above the home airport at CA (ADS-B
+  `baroRateFpm`, and `altFtAtCa` less the airport's elevation; else the
   least-squares climb of `slant·sin(pEl)` over the pass). Reason: the route
   database keys on the callsign and is often stale — most 298° climb-outs off
   SFO's 28s overhead carry origins like "CLE" or "LAS", and only 1 of 23

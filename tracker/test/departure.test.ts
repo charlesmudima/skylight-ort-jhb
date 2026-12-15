@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { azElFromSite, type Aircraft } from "@shared/index.js";
+import { FAOR_AIRPORT, azElFromSite, type Aircraft } from "@shared/index.js";
 import { findDeparture, selectTarget } from "../src/pointing/target.js";
 
 const site = { lat: 37.6357359, lon: -122.4122271, altM: -17.5 };
@@ -67,5 +67,38 @@ describe("sun keep-out and the current target", () => {
   it("drops the current target that stays on the sun line", () => {
     const parked: Aircraft = { ...plane, gs: 0 };
     expect(selectTarget([parked], site, now, { hex: "p", sinceMs: now - 9000 }, "closest", c2, 15, 30, undefined, sunOn).hex).toBeNull();
+  });
+});
+
+// The selector's altitude limits count from the home airport's elevation:
+// read as heights above sea level, no climb-out at O.R. Tambo (5558 ft) was
+// ever under the 3000 ft departure cap, and minAltFt never excluded anything.
+describe("altitude limits at a high field (FAOR)", () => {
+  // Taking off on 03L (true track ~16°), the site ~3 km past the far end.
+  const faorSite = { lat: -26.0821, lon: 28.2546, altM: 1680 };
+  const at = (heightFt: number, o: Partial<Aircraft> = {}) =>
+    ac({ lat: -26.105, lon: 28.2472, altGeom: FAOR_AIRPORT.elevationFt! + heightFt, altBaro: FAOR_AIRPORT.elevationFt! + heightFt - 550, track: 16, ...o });
+
+  it("picks a climb-out 350 ft above the field as a departure", () => {
+    expect(findDeparture([at(350, { hex: "dep" })], faorSite, FAOR_AIRPORT, now)?.hex).toBe("dep");
+  });
+
+  it("leaves a climb-out alone once it is 3000 ft above the field", () => {
+    expect(findDeparture([at(3200)], faorSite, FAOR_AIRPORT, now)).toBeNull();
+  });
+
+  it("drops a plane under minAltFt above the field and takes one over it", () => {
+    // Level, 800 m short of the site: never a departure, only the filters decide.
+    const level = { lat: -26.0890, lon: 28.2525, baroRate: 0 };
+    const c2 = { ...crit, minAltFt: 500, minElevationDeg: 1 };
+    expect(selectTarget([at(200, { hex: "low", ...level })], faorSite, now, null, "closest", c2, 15, 30, undefined, null, FAOR_AIRPORT).hex).toBeNull();
+    expect(selectTarget([at(900, { hex: "ok", ...level })], faorSite, now, null, "closest", c2, 15, 30, undefined, null, FAOR_AIRPORT).hex).toBe("ok");
+  });
+
+  it("gives no departure priority when it is switched off", () => {
+    const current = ac({ hex: "cur", lat: -26.07, lon: 28.25, altGeom: 15000, altBaro: 14450, baroRate: 0, track: 180 });
+    const c2 = { ...crit, departurePriority: false };
+    const sel = selectTarget([current, at(350, { hex: "dep" })], faorSite, now, { hex: "cur", sinceMs: now - 1000 }, "closest", c2, 15, 30, undefined, null, FAOR_AIRPORT);
+    expect(sel.hex).toBe("cur");
   });
 });

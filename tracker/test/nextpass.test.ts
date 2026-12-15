@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Aircraft } from "@shared/index.js";
+import { FAOR_AIRPORT, type Aircraft } from "@shared/index.js";
 import { nextPlane } from "../src/pointing/nextPass.js";
 
 const site = { lat: 37.6357359, lon: -122.4122271, altM: -17.5 };
@@ -50,6 +50,19 @@ describe("nextPlane", () => {
     expect(n.hex).toBe("dep1");
     expect(n.departure).toBe(true);
     expect(n.etaSec).toBeGreaterThan(15); // ~20 s to rotate, then the climb into view
+    expect(n.etaSec).toBeLessThan(90);
+  });
+
+  it("sees a takeoff roll at a high field climb into view", () => {
+    // Rolling on FAOR 03L (5558 ft, true track ~16°), the site ~3 km past the far end.
+    // A rolling plane reports no altitude: it must climb from the runway, not from sea level.
+    const faorSite = { lat: -26.0821, lon: 28.2546, altM: 1680 };
+    const roll = { hex: "dep2", flight: "DEP2", lat: -26.135, lon: 28.2375, altGeom: null, altBaro: null, gs: 90, track: 16, baroRate: 0, onGround: true, seen: 0, seenPos: 0, ts: now } as unknown as Aircraft;
+    const n = nextPlane([roll], faorSite, now, { ...crit, minAltFt: 500 }, undefined, null, FAOR_AIRPORT, null)!;
+    expect(n).not.toBeNull();
+    expect(n.departure).toBe(true);
+    // ~20 s to rotate, then ~35 s climbing at 2500 fpm before 11° above the site.
+    expect(n.etaSec).toBeGreaterThan(40);
     expect(n.etaSec).toBeLessThan(90);
   });
 });

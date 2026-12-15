@@ -661,7 +661,7 @@ export class ControlLoop {
           v: nextPlane(
             this.upstream.getAircraft(), cfg.site, now, cfg.target, cfg.limits.horizon,
             this.current,
-            cfg.target.departurePriority === false ? null : (this.upstream.getConfig().airport ?? DEFAULT_CONFIG.airport),
+            this.upstream.getConfig().airport ?? DEFAULT_CONFIG.airport,
             this.sunForSelection(cfg, now),
             cfg.targetMode,
             this.targetCooldown,
@@ -1093,7 +1093,7 @@ export class ControlLoop {
       undefined,
       cfg.limits.horizon,
       this.sunForSelection(cfg, now),
-      cfg.target.departurePriority === false ? null : (this.upstream.getConfig?.()?.airport ?? DEFAULT_CONFIG.airport),
+      this.upstream.getConfig?.()?.airport ?? DEFAULT_CONFIG.airport,
       this.targetCooldown,
     );
 

@@ -230,7 +230,7 @@ export interface PassInput {
   tz: string;
   hex: string;
   /** The configured home airport, which decides what counts as a departure. */
-  home?: Pick<Airport, "icao" | "name">;
+  home?: Pick<Airport, "icao" | "name" | "elevationFt">;
   /** Richest aircraft record seen during the pass (fields may be missing). */
   aircraft: Partial<Aircraft> | null;
   samples: Sample[];

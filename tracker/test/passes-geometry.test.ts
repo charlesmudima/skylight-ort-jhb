@@ -2,7 +2,7 @@
 // on synthetic flights whose answers are known by construction.
 
 import { describe, expect, it } from "vitest";
-import { SFO_AIRPORT } from "@shared/index.js";
+import { FAOR_AIRPORT, SFO_AIRPORT } from "@shared/index.js";
 import {
   foldAspect,
   geometricClimb,
@@ -140,6 +140,13 @@ describe("departure", () => {
     expect(isDeparture({ origin: "CLE", altFtAtCa: 4600, baroRateFpm: 3456 })).toBe(true);
     expect(isDeparture({ origin: "LAS", altFtAtCa: 3000, baroRateFpm: -900 })).toBe(false);
     expect(isDeparture({ origin: null, altFtAtCa: 25000, baroRateFpm: 2000 })).toBe(false);
+  });
+
+  it("counts the climb-out ceiling from the home airport's elevation", () => {
+    // 19,000 ft above sea level is 13,442 ft above O.R. Tambo (5558 ft): still a climb-out there, not at SFO.
+    expect(isDeparture({ origin: "CLE", home: FAOR_AIRPORT, altFtAtCa: 19000, baroRateFpm: 2000 })).toBe(true);
+    expect(isDeparture({ origin: "CLE", home: SFO_AIRPORT, altFtAtCa: 19000, baroRateFpm: 2000 })).toBe(false);
+    expect(isDeparture({ origin: "CLE", home: FAOR_AIRPORT, altFtAtCa: 24000, baroRateFpm: 2000 })).toBe(false);
   });
 
   it("derives the climb from pEl/slant when ADS-B altitude/rate are missing", () => {
