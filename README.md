@@ -326,8 +326,9 @@ under **Runways**. Stars, sun, moon, and satellites are computed for your coordi
 automatically.
 
 Altitudes are shown as aircraft report them, above sea level. "How high up" figures, the
-sky projection and the route checks take off the home airport's elevation (O.R. Tambo is
-at 5,558 ft), so import the airport you are near.
+sky projection, the route checks and the camera tracker's altitude limits (minimum
+altitude, departure priority, the pass archive's climb-out test) take off the home
+airport's elevation (O.R. Tambo is at 5,558 ft), so import the airport you are near.
 
 > Location search uses the free [Nominatim](https://nominatim.openstreetmap.org/)
 > (OpenStreetMap) service. Set `GEOCODE_USER_AGENT` to identify your deployment if you

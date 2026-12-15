@@ -7,10 +7,12 @@ import {
   angularSepDeg,
   azElFromSite,
   fixAgeSec,
+  heightAboveAirportFt,
   horizonMinEl,
   msgAgeSec,
   predictGeo,
   type Aircraft,
+  type Airport,
   type AzEl,
   type Candidate,
   type GeoPoint,
@@ -28,7 +30,11 @@ export interface CurrentTarget {
   sinceMs: number;
 }
 
-function score(ac: Aircraft, azEl: AzEl, mode: TargetMode, c: TargetCriteria): { s: number; note: string } {
+/** The home airport as selection needs it: where departures come from, and the
+ *  ground the altitude limits are measured from. */
+export type HomeAirport = Pick<Airport, "lat" | "lon" | "elevationFt">;
+
+function score(ac: Aircraft, azEl: AzEl, mode: TargetMode, c: TargetCriteria, home?: HomeAirport | null): { s: number; note: string } {
   const rangeFrac = Math.max(0, 1 - azEl.slantM / (c.maxRangeMi * MI_TO_M));
   switch (mode) {
     case "closest": {
@@ -40,7 +46,8 @@ function score(ac: Aircraft, azEl: AzEl, mode: TargetMode, c: TargetCriteria): {
       // Prefer low traffic that is actively landing or departing.
       const vr = ac.baroRate ?? 0;
       const vertical = Math.abs(vr) > 300 ? 0.5 : 0;
-      const low = ac.altBaro != null && ac.altBaro < 6000 ? 0.4 : 0;
+      const h = heightAboveAirportFt(ac, home ?? undefined);
+      const low = h != null && h < 6000 ? 0.4 : 0;
       const s = rangeFrac + vertical + low + 0.15 * (azEl.elDeg / 90);
       return { s, note: vr < -300 ? "descending" : vr > 300 ? "climbing" : "level" };
     }
@@ -99,8 +106,10 @@ export function selectTarget(
    *  separation below which a plane can't be filmed with the sun out of the
    *  picture even at full tele (absent: criteria.sunAvoidDeg). */
   sun?: { azDeg: number; elDeg: number; keepOutDeg?: number } | null,
-  /** Home airport: departures climbing out toward the site get priority. */
-  airport?: { lat: number; lon: number } | null,
+  /** Home airport: departures climbing out toward the site get priority
+   *  (unless criteria.departurePriority is false), and minAltFt counts from
+   *  its elevation. Absent = no departure priority, limits from sea level. */
+  airport?: HomeAirport | null,
   /**
    * Planes recently dropped for a challenger (hex → until, ms epoch). While
    * the current target is still valid they can't win it back: in a busy sky
@@ -120,7 +129,7 @@ export function selectTarget(
     // re-took the camera from whatever had replaced it (N45EC at 500-675 ft
     // 0.4 mi away, 2026-10-15: 11 target switches in 85 s).
     const keep = current?.hex === ac.hex;
-    const altFt = ac.altGeom ?? ac.altBaro;
+    const altFt = heightAboveAirportFt(ac, airport ?? undefined);
     if (altFt == null || altFt < c.minAltFt - (keep ? KEEP_ALT_FT : 0)) continue;
     // Still being heard, and the position not too old to dead-reckon: a
     // plane in the antenna's overhead null keeps sending velocity/altitude
@@ -146,7 +155,7 @@ export function selectTarget(
     if (sun && angularSepDeg(azEl.azDeg, azEl.elDeg, sun.azDeg, sun.elDeg) < sunAvoid - (keep ? KEEP_SUN_DEG : 0)) {
       if (!keep || !clearOfSunSoon(ac, geo, site, sun, sunAvoid)) continue;
     }
-    const { s, note } = score(ac, azEl, mode, c);
+    const { s, note } = score(ac, azEl, mode, c, airport);
     candidates.push({
       hex: ac.hex,
       flight: ac.flight,
@@ -170,7 +179,7 @@ export function selectTarget(
   // A departure on cooldown (it just lost the camera) can't grab it back
   // while the current target is still valid.
   const curValid = current != null && candidates.some((x) => x.hex === current.hex);
-  const dep = airport
+  const dep = airport && c.departurePriority !== false
     ? findDeparture(aircraft, site, airport, now, staleSec, posStaleSec, (h) =>
         h !== current?.hex && curValid && (cooldown?.get(h) ?? 0) > now)
     : null;
@@ -200,6 +209,7 @@ export function selectTarget(
 /** Departure watch radius around the airport and toward the site, m. */
 const DEP_MAX_FROM_AIRPORT_M = 6000;
 const DEP_MAX_FROM_SITE_M = 6000;
+/** Height above the home airport, ft. */
 const DEP_MAX_ALT_FT = 3000;
 // (Lift-off polls report 200-600 ft/min — ITY641 A339 +320 — so this stays
 // low; the first climbing poll is the moment to pick a departure.)
@@ -228,7 +238,7 @@ function bearingDeg(a: { lat: number; lon: number }, b: { lat: number; lon: numb
 export function findDeparture(
   aircraft: Aircraft[],
   site: GeoPoint,
-  airport: { lat: number; lon: number },
+  airport: HomeAirport,
   now: number,
   staleSec = 15,
   posStaleSec = 30,
@@ -240,7 +250,7 @@ export function findDeparture(
     if (ac.onGround || ac.lat == null || ac.lon == null || ac.track == null) continue;
     if (skip?.(ac.hex) || ac.category === ROTORCRAFT_CATEGORY) continue;
     if (msgAgeSec(ac, now) > staleSec || fixAgeSec(ac, now) > posStaleSec) continue;
-    const altFt = ac.altGeom ?? ac.altBaro;
+    const altFt = heightAboveAirportFt(ac, airport);
     if (altFt == null || altFt > DEP_MAX_ALT_FT) continue;
     if ((ac.baroRate ?? 0) < DEP_MIN_CLIMB_FPM) continue;
     const pos = { lat: ac.lat, lon: ac.lon };

@@ -3,7 +3,7 @@
 // aircraft turned during the pass. Pure; shared by summary.ts on the Pi and by
 // passes/tools/geometry-backfill.ts for passes recorded before 1.2.
 
-import { DEFAULT_CONFIG, type Airport } from "@shared/index.js";
+import { DEFAULT_CONFIG, heightAboveAirportFt, type Airport } from "@shared/index.js";
 
 /** Above this max elevation the azimuth at CA is ill-defined (zenith). */
 export const OVERHEAD_EL_DEG = 80;
@@ -27,6 +27,7 @@ export const TURN_DEADBAND_DEG = 2;
  * at CA also counts. Descents and level overflights never do.
  */
 export const DEPARTURE_MIN_CLIMB_FPM = 800;
+/** Height above the home airport, ft. */
 export const DEPARTURE_MAX_ALT_FT = 18000;
 const M_TO_FT = 3.28084;
 
@@ -44,9 +45,11 @@ export interface GeoSample {
 export interface GeoContext {
   origin?: string | null;
   /** The home airport: a pass whose origin is this is a departure. `name` is
-   *  its IATA code where it has one. Defaults to the configured default. */
-  home?: Pick<Airport, "icao" | "name">;
-  /** ADS-B figures at CA when known; else climb is derived from pEl/slant. */
+   *  its IATA code where it has one; `elevationFt` is the ground the climb-out
+   *  ceiling counts from. Defaults to the configured default. */
+  home?: Pick<Airport, "icao" | "name" | "elevationFt">;
+  /** ADS-B figures at CA when known (altitude above sea level); else climb is
+   *  derived from pEl/slant (height above the observer). */
   altFtAtCa?: number | null;
   baroRateFpm?: number | null;
 }
@@ -108,7 +111,7 @@ export function geometricClimb(samples: GeoSample[]): { fpm: number; altFt: numb
 export function isDeparture(ctx: GeoContext, samples: GeoSample[] = []): boolean {
   if (isHomeOrigin(ctx.origin, ctx.home)) return true;
   let fpm = isNum(ctx.baroRateFpm) ? ctx.baroRateFpm : null;
-  let alt = isNum(ctx.altFtAtCa) ? ctx.altFtAtCa : null;
+  let alt = isNum(ctx.altFtAtCa) ? heightAboveAirportFt({ altGeom: ctx.altFtAtCa }, ctx.home ?? DEFAULT_CONFIG.airport) : null;
   if (fpm === null || alt === null) {
     const g = geometricClimb(samples);
     fpm ??= g?.fpm ?? null;

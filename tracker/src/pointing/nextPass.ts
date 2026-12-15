@@ -15,7 +15,7 @@ import {
   type TargetCriteria,
   type TargetMode,
 } from "@shared/index.js";
-import { selectTarget, type CurrentTarget } from "./target.js";
+import { selectTarget, type CurrentTarget, type HomeAirport } from "./target.js";
 
 export interface NextPlane {
   hex: string;
@@ -60,8 +60,11 @@ function projectRoll(ac: Aircraft, geo: GeoPoint, now: number, t: number): Aircr
 }
 
 /** The aircraft as it will be `t` s from now (dead-reckoned, fresh timestamps). */
-function project(ac: Aircraft, now: number, t: number): Aircraft | null {
-  const geo = aircraftGeoPoint(ac) ?? (ac.lat != null && ac.lon != null ? { lat: ac.lat, lon: ac.lon, altM: 0 } : null);
+function project(ac: Aircraft, now: number, t: number, groundM: number): Aircraft | null {
+  // A plane on the ground usually reports no altitude: it rolls from the
+  // field's elevation, or a climb-out at a high field would start thousands
+  // of feet below the runway and never clear the selector's altitude limits.
+  const geo = aircraftGeoPoint(ac) ?? (ac.lat != null && ac.lon != null ? { lat: ac.lat, lon: ac.lon, altM: groundM } : null);
   if (!geo) return null;
   if (t === 0) return ac;
   if (ac.onGround && ac.track != null && (ac.gs ?? 0) >= ROLL_MIN_KT) return projectRoll(ac, geo, now, t);
@@ -91,7 +94,7 @@ export function nextPlane(
   horizon: { azDeg: number; minElDeg: number }[] | undefined,
   /** Current target (a bare hex = held long enough to be challenged). */
   current: CurrentTarget | string | null,
-  airport: { lat: number; lon: number } | null,
+  airport: HomeAirport | null,
   sun: { azDeg: number; elDeg: number } | null,
   mode: TargetMode = "closest",
   /** The live selector's target cooldown (see selectTarget). */
@@ -100,7 +103,7 @@ export function nextPlane(
   const cur0: CurrentTarget | null =
     typeof current === "string" ? { hex: current, sinceMs: now - 3_600_000 } : current;
   const fleetAt = (t: number) => aircraft.flatMap((a) => {
-    const p = project(a, now, t);
+    const p = project(a, now, t, (airport?.elevationFt ?? 0) * FT_TO_M);
     return p ? [p] : [];
   });
   const visibleAt = (fleet: Aircraft[], hex: string) => {
