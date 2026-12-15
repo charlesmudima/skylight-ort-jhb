@@ -141,7 +141,7 @@ async function main(): Promise<void> {
   );
   loop.onEvent((e) => archive.onLoopEvent(e));
 
-  const hub = new TrackerHub(loop, upstream, recorder, video, videoRec);
+  const hub = new TrackerHub(HOST, loop, upstream, recorder, video, videoRec);
 
   upstream.start();
   getDriver(); // instantiate per current config
@@ -169,7 +169,7 @@ async function main(): Promise<void> {
     else if (path === "/video-ws") mse.handleUpgrade(req, socket, head);
     else socket.destroy();
   });
-  hub.start(PORT, HOST);
+  hub.start(PORT);
 
   if (REPLAY) console.log(`[tracker] REPLAY mode: ${REPLAY}`);
   console.log(`[tracker] upstream: ${REPLAY ?? SERVER_WS}`);

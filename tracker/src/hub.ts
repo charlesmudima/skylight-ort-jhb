@@ -12,6 +12,7 @@ import {
 } from "@shared/index.js";
 import {
   buildHostMatcher,
+  type HostMatcher,
   isOriginAllowed,
   isWriteAllowed,
 } from "../../server/src/allowed-hosts.js";
@@ -28,15 +29,17 @@ export class TrackerHub {
   private wss: WebSocketServer;
   private clients = new Set<WebSocket>();
   private stateTimer: ReturnType<typeof setInterval> | null = null;
-  private hosts = buildHostMatcher(process.env);
+  private hosts: HostMatcher;
 
   constructor(
+    private listenHost: string,
     private loop: ControlLoop,
     private upstream: Upstream,
     private recorder: Recorder,
     private video: VideoStream,
     private videoRec: VideoRecorder,
   ) {
+    this.hosts = buildHostMatcher(process.env, listenHost);
     const app = express();
     app.use((req, res, next) => {
       const reads = req.method === "GET" || req.method === "HEAD" || req.method === "OPTIONS";
@@ -123,9 +126,9 @@ export class TrackerHub {
     this.wss.handleUpgrade(req, socket, head, (ws) => this.wss.emit("connection", ws, req));
   }
 
-  start(port: number, host: string): void {
-    this.server.listen(port, host, () => {
-      console.log(`[tracker] listening on http://${host}:${port}`);
+  start(port: number): void {
+    this.server.listen(port, this.listenHost, () => {
+      console.log(`[tracker] listening on http://${this.listenHost}:${port}`);
     });
     this.stateTimer = setInterval(() => this.broadcastState(), 1000 / STATE_HZ);
   }

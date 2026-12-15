@@ -17,6 +17,9 @@ const FOREIGN = "http://evil.example";
 const JSON_BODY = { "content-type": "application/json" };
 /** A page on another device: allowlisted by address, cross-site to this one. */
 const LAN_PAGE = { origin: "http://192.168.1.20", "sec-fetch-site": "cross-site" };
+/** Pages served by other devices, as Edge 159 sends them on a WebSocket
+ *  upgrade: Origin only, no Sec-Fetch-Site to mark them cross-site. */
+const UNMARKED_LAN_PAGES = ["http://192.168.1.20", "http://10.0.0.7:8080", "http://printer.local"];
 /** This computer's address as another device on the network would dial it. */
 const LAN_IP = Object.values(networkInterfaces())
   .flat()
@@ -26,6 +29,9 @@ const children: ChildProcess[] = [];
 let dataDir: string;
 let server: number;
 let tracker: number;
+/** Started with HOST / TRACKER_HOST=0.0.0.0, the Wi-Fi opt-in. */
+let openServer: number;
+let openTracker: number;
 
 function freePort(): Promise<number> {
   return new Promise((done) => {
@@ -134,7 +140,30 @@ beforeAll(async () => {
     },
     `http://127.0.0.1:${tracker}/api/tracker/health`,
   );
-}, 90_000);
+  openServer = await freePort();
+  openTracker = await freePort();
+  await start(
+    "server",
+    {
+      HOST: "0.0.0.0",
+      PORT: String(openServer),
+      SKYLIGHT_DATA_DIR: join(dataDir, "open"),
+      SKYLIGHT_TELEMETRY: "0",
+      API_URL: "http://127.0.0.1:9/{lat}/{lon}/{r}",
+    },
+    `http://127.0.0.1:${openServer}/api/health`,
+  );
+  await start(
+    "tracker",
+    {
+      TRACKER_HOST: "0.0.0.0",
+      TRACKER_PORT: String(openTracker),
+      SERVER_WS: `ws://127.0.0.1:${openServer}/ws`,
+      PASS_ARCHIVE_URL: "http://127.0.0.1:9",
+    },
+    `http://127.0.0.1:${openTracker}/api/tracker/health`,
+  );
+}, 120_000);
 
 afterAll(async () => {
   for (const child of children) {
@@ -160,6 +189,9 @@ describe("server writes", () => {
   it("refuses POSTs from another site and leaves the settings alone", async () => {
     expect((await post("/api/config", JSON_BODY, '{"locationName":"Mine"}')).status).toBe(200);
     for (const path of ["/api/config", "/api/config/reset", "/api/source"]) {
+      for (const origin of UNMARKED_LAN_PAGES) {
+        expect((await post(path, { ...JSON_BODY, origin })).status, `${path} ${origin}`).toBe(403);
+      }
       expect((await post(path, { ...JSON_BODY, origin: FOREIGN })).status, path).toBe(403);
       expect((await post(path, { ...JSON_BODY, origin: "null" })).status, path).toBe(403);
       expect((await post(path, { ...JSON_BODY, "sec-fetch-site": "cross-site" })).status, path).toBe(403);
@@ -196,6 +228,12 @@ describe("server WebSocket", () => {
   it("refuses a socket from another site, which could change or reset settings", async () => {
     expect(await upgrade(server, "/ws", { origin: FOREIGN })).toBe(403);
     expect(await upgrade(server, "/ws", LAN_PAGE)).toBe(403);
+  });
+
+  it("refuses a LAN or .local page that the browser leaves unmarked", async () => {
+    for (const origin of UNMARKED_LAN_PAGES) {
+      expect(await upgrade(server, "/ws", { origin }), origin).toBe(403);
+    }
   });
 
   it("saves a setting sent by the control panel", async () => {
@@ -242,6 +280,9 @@ describe("tracker", () => {
       expect(await upgrade(tracker, path, { origin: FOREIGN }), path).toBe(403);
       expect(await upgrade(tracker, path, { host: "evil.example" }), path).toBe(403);
       expect(await upgrade(tracker, path, LAN_PAGE), path).toBe(403);
+      for (const origin of UNMARKED_LAN_PAGES) {
+        expect(await upgrade(tracker, path, { origin }), `${path} ${origin}`).toBe(403);
+      }
     }
   });
 
@@ -258,5 +299,35 @@ describe("tracker", () => {
     // The tracker forwards the patch to the server, which owns the settings.
     await expect.poll(async () => (await savedConfig()).tracker.home.azDeg).toBe(azDeg);
     ws.close();
+  });
+});
+
+describe("Wi-Fi opt-in (HOST / TRACKER_HOST=0.0.0.0)", () => {
+  // A phone's control panel, served by this computer at its LAN address.
+  const phone = { host: "192.168.1.20:3000", origin: "http://192.168.1.20:3000", "sec-fetch-site": "same-origin" };
+
+  it("lets a phone on the network save settings over the server socket", async () => {
+    const ws = await upgrade(openServer, "/ws", phone);
+    expect(ws).toBeInstanceOf(WebSocket);
+    (ws as WebSocket).send(JSON.stringify({ type: "patchConfig", patch: { locationName: "From the phone" } }));
+    await expect
+      .poll(async () => (JSON.parse((await send(openServer, "GET", "/api/config")).body) as Config).locationName)
+      .toBe("From the phone");
+    (ws as WebSocket).close();
+  });
+
+  it("lets a phone on the network open both tracker sockets", async () => {
+    const headers = { ...phone, host: "192.168.1.20:3001", "sec-fetch-site": "same-site" };
+    for (const path of ["/tracker-ws", "/video-ws"]) {
+      const ws = await upgrade(openTracker, path, headers);
+      expect(ws, path).toBeInstanceOf(WebSocket);
+      (ws as WebSocket).close();
+    }
+  });
+
+  it("still refuses pages marked cross-site and foreign origins", async () => {
+    expect(await upgrade(openServer, "/ws", LAN_PAGE)).toBe(403);
+    expect(await upgrade(openServer, "/ws", { origin: FOREIGN })).toBe(403);
+    expect(await upgrade(openTracker, "/tracker-ws", LAN_PAGE)).toBe(403);
   });
 });

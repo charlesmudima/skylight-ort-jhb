@@ -22,6 +22,10 @@ services:
     environment:
       DATA_SOURCE: api
       TZ: Africa/Johannesburg
+      # The server listens on all interfaces inside the container, which would
+      # trust pages from LAN addresses and .local names. The port above keeps it
+      # on this computer, so refuse them; set "1" with "3000:3000".
+      ALLOW_PRIVATE_LAN: "0"
       # DATA_SOURCE: radio
       # AIRCRAFT_JSON_URL: http://192.168.1.50:8080/data/aircraft.json
       # Add your own hostname/tunnel if you open this up beyond this computer:
