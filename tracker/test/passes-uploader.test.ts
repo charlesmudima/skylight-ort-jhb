@@ -129,14 +129,22 @@ describe("PassUploader", () => {
     await makePass(root, "20261010T000000Z-big000");
     await makePass(root, "20261010T000100Z-next00");
     const calls: Call[] = [];
+    // Both passes must be in the queue before the first attempt runs: on a busy
+    // machine the first attempt can fail and retry before the second enqueue's
+    // marker write ends, and then the first pass uploads alone.
+    const held: (() => void)[] = [];
+    let holding = true;
     const up = new PassUploader(root, {
       key: "k",
       // The first pass's first PUT fails transiently (the archive can't take it yet).
       fetchImpl: fakeFetch(calls, [() => new Response("not found", { status: 404 })]),
-      setTimer: immediate,
+      setTimer: (fn, ms) => (holding ? held.push(fn) : immediate(fn, ms)),
     });
     await up.enqueue("20261010T000000Z-big000");
     await up.enqueue("20261010T000100Z-next00");
+    expect(calls).toEqual([]);
+    holding = false;
+    held.splice(0).forEach((fn) => immediate(fn, 0));
     await until(() => existsSync(join(root, "20261010T000000Z-big000", ".uploaded")));
     const posts = calls.filter((c) => c.method === "POST").map((c) => c.url.split("/").pop());
     expect(posts).toEqual(["20261010T000100Z-next00", "20261010T000000Z-big000"]);
