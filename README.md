@@ -161,7 +161,8 @@ pnpm dev
 - **Control panel:** http://localhost:5173/control.html (from a phone, see [Network access](#network-access))
 - **Camera tracker debug UI:** http://localhost:5173/tracker.html - runs against a
   built-in **camera simulator**, so the whole pointing pipeline (target selection,
-  prediction, zoom, calibration) works with zero hardware.
+  prediction, zoom, calibration) works with zero hardware. Its clip panel lists, records,
+  deletes and downloads clips from localhost too.
 - **TV dashboard:** http://localhost:5173/tv.html
 
 **Then set your location** from the control panel's **Location** section - search a
