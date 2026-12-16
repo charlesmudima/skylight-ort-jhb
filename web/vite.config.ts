@@ -22,6 +22,10 @@ export default defineConfig({
       "/tracker-ws": { target: TRACKER, ws: true, changeOrigin: true },
       "/video": { target: TRACKER, changeOrigin: true },
       "/frame.jpg": { target: TRACKER, changeOrigin: true },
+      // clip recording lives on the tracker, under paths outside /api/tracker
+      "/api/record/video": { target: TRACKER, changeOrigin: true },
+      "/api/recordings": { target: TRACKER, changeOrigin: true },
+      "/recordings/": { target: TRACKER, changeOrigin: true },
       "/api": { target: SERVER, changeOrigin: true },
       "/ws": { target: SERVER, ws: true, changeOrigin: true },
     },
