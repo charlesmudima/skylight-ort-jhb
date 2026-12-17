@@ -469,6 +469,16 @@ RTL-SDR ──USB──> dump1090-fa ──> aircraft.json (:8080)
   - `tracker/scripts/` holds the bench tools (speed-vs-zoom surface, FOV, video
     latency, motion smoothness, calibration analysis); each says when to run it.
 
+The original project also has five folders this fork does not run. They are cloud and
+Raspberry Pi parts, not started by `pnpm dev`:
+
+- **`passes/`** - Cloudflare Worker for the pass archive (clip, poster, telemetry in R2; index in D1).
+  Uploads stay off unless `PASS_ARCHIVE_KEY` is set. See [`docs/pass-archive.md`](docs/pass-archive.md).
+- **`telemetry/`** - Cloudflare Worker that receives the optional anonymous usage ping and stores it.
+- **`stabilizer/`** - Python tool that takes the camera hops out of archived pass clips.
+- **`stream/`** - scripts and systemd units that stream the tracker to TikTok Live (original project's, untested here).
+- **`pi-setup/`** - Raspberry Pi appliance setup: installer, kiosk and services (original project's, untested here).
+
 **Stack:** TypeScript · React · Vite · Express · ws · pnpm workspaces ·
 [astronomy-engine](https://github.com/cosinekitty/astronomy) ·
 [satellite.js](https://github.com/shashwatak/satellite-js).
@@ -481,6 +491,34 @@ RTL-SDR ──USB──> dump1090-fa ──> aircraft.json (:8080)
   fallback feed: [adsb.fi](https://adsb.fi/) · [adsb.lol](https://adsb.lol/)
 - Satellite elements: [Celestrak](https://celestrak.org/) · airport data:
   [OurAirports](https://ourairports.com/)
+- Airline names: [OpenFlights](https://openflights.org/data.html) (ODbL)
+- Map and place search: © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors,
+  via [Nominatim](https://nominatim.openstreetmap.org/)
+
+## Licences and data terms
+
+Summary of the terms found for the code, packages and data feeds this fork uses. This is
+not legal advice; items marked *unconfirmed* were not checked.
+
+| Item | Terms as found | What it means here |
+| --- | --- | --- |
+| Skylight code (`LICENSE`) | MIT, © 2026 cpaczek | Keep the notice in copies. |
+| Installed packages (229) | 201 MIT; the rest Apache-2.0, ISC, BSD-3-Clause, CC0, CC-BY-4.0 | None is copyleft for this code. |
+| `sharp` libvips binary | Apache-2.0 AND LGPL-3.0 | Keep its notice if you ship the binary. |
+| Pass recordings (`tracker/src/passes/summary.ts`) | Not MIT: stamped with the original author's © notice | See [`docs/pass-archive.md`](docs/pass-archive.md). |
+| adsb.fi feed | Personal, non-commercial use only; cite adsb.fi and link to it; 1 request/second | A public deployment needs permission. |
+| adsbdb routes | Route data may not be copied, published or incorporated elsewhere without permission from its owner, David J Taylor | A public deployment needs permission. |
+| OpenFlights airline names | ODbL: credit required; public derived works stay under a free licence | Credited above. |
+| OpenStreetMap / Nominatim | ODbL: credit required; send an app-identifying User-Agent | Credited above; set `GEOCODE_USER_AGENT` for your deployment. |
+| OurAirports | Public domain | Credited above. |
+| Celestrak | *Unconfirmed*: the terms page could not be reached | Check before any public use. |
+| `airlines.json`, `types.json` (bundled) | *Unconfirmed*: source not recorded | Check before any public use. |
+| Skylight name and wordmark on the TV and stream pages | *Unconfirmed*: MIT does not cover trademarks | Check before any public use. |
+
+**Public deployment.** Personal use on your own computer, as the README describes, fits
+these terms. Putting Skylight on the public internet needs permission from adsb.fi (its
+terms allow personal, non-commercial use only) and from adsbdb's owner before its route
+data is shown. Also confirm the open items above, and the ODbL duties, with a lawyer.
 
 ## Updates
 
